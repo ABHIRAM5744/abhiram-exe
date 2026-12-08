@@ -17,7 +17,7 @@ Built by **Siva Abhiram Veera** (cybersecurity · cloud · AI) for the Embarko S
 - **Open world (2 km × 2 km):** the city sits in a valley ringed by 250 m mountains. Three highways lead out to
   **Green Valley** (farmland, barns, silos, windmills), **Pine Ridge** (a mountain village of log cabins and a
   chapel) and **Harbour Town** (cottages, docks, fishing boats and a lighthouse on the sea).
-- **Cars:** 8 drivable cars parked in the city and the towns. Press E (or the action button on phones) next to one.
+- **Cars:** 8 drivable cars (sedan, hatchback, SUV, modelled in Blender with clear-coat paint) parked in the city and the towns, plus city traffic. Press E (or the action button on phones) next to one.
 - **Luna:** a golden retriever with a blue collar tag who lives in the city, roams, follows you, runs from cars
   and can be petted.
 - **Characters:** four explorer suits (Mixamo X Bot rig + gear modelled in Blender), Bolt the Robot and a Fox.

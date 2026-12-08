@@ -5,12 +5,13 @@ import * as THREE from 'three';
 import { createAvatar } from '../engine/avatar.js';
 import { L } from './layout.js';
 
-export function createLuna({ assets, scene, physics, field, effects }) {
+export function createLuna({ assets, scene, physics, field, effects, quality = {} }) {
   if (!assets.luna) return null;
   const av = createAvatar({ assets, charId: 'luna', scene, name: 'Luna' });
   const body = { pos: av.group.position, vel: new THREE.Vector3(), grounded: true };
   av.group.position.set(6, field.height(6, 22), 22);
   let state = 'wander', target = null, wait = 2, yaw = 0, wag = 0, lostT = 0, spoke = 0;
+  if (quality.high) addFur(av.model, 8); else if (quality.mid) addFur(av.model, 4);
   const tail = []; av.model.traverse(o => { if (o.isBone && /^tail_/.test(o.name)) tail.push(o); });
   const wish = new THREE.Vector3();
   function pickTarget(around, R) {
@@ -60,4 +61,29 @@ export function createLuna({ assets, scene, physics, field, effects }) {
     return spoke <= 0 ? (spoke = 4, true) : false;
   }
   return { update, pet, avatar: av, get pos() { return av.group.position; }, get state() { return state; } };
+}
+
+// Shell fur: extra copies of Luna's coat, each pushed a little further out along the (skinned) normal and cut into
+// strands with per-strand noise, darker near the skin. Same skeleton, so the fur moves with every animation.
+function addFur(model, shells) {
+  let body = null;
+  model.traverse(o => { if (o.isSkinnedMesh && /GoldenCoat/.test(o.material.name) && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o; });
+  if (!body) return;
+  body.geometry.computeBoundingBox(); const bb = body.geometry.boundingBox, size = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+  const len = size * 0.018, cell = size / 220;
+  for (let i = 1; i <= shells; i++) {
+    const t = i / shells, m = body.material.clone();
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uOff = { value: len * t }; sh.uniforms.uT = { value: t }; sh.uniforms.uCell = { value: cell };
+      sh.vertexShader = 'uniform float uOff; uniform float uCell; varying vec3 vFurP;\n' + sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * uOff; vFurP = position / uCell;');
+      sh.fragmentShader = 'uniform float uT; varying vec3 vFurP;\nfloat fh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        { vec3 c = floor(vFurP); float r = fh(c); vec3 f = fract(vFurP) - 0.5; float d = length(f.xy + f.z * 0.3);
+          if (r < uT * 0.92 || d > 0.55 * (1.0 - uT * 0.7)) discard;
+          diffuseColor.rgb *= mix(0.62, 1.08, uT); }`);
+    };
+    m.customProgramCacheKey = () => 'lunafur' + i;
+    const s = new THREE.SkinnedMesh(body.geometry, m); s.bind(body.skeleton, body.bindMatrix); s.frustumCulled = false; s.castShadow = false;
+    s.position.copy(body.position); s.quaternion.copy(body.quaternion); s.scale.copy(body.scale);
+    body.parent.add(s);
+  }
 }

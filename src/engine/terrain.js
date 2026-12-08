@@ -169,7 +169,9 @@ export function buildTerrainMesh(field, grassTex, quality) {
     const { idx, ring } = indexFor(seg), count = W * W + ring.length;
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), zon = new Float32Array(count * 2);
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
-      const k = j * W + i, x = x0 + i * st, z = z0 + j * st, h = field.height(x, z);
+      const k = j * W + i, x = x0 + i * st, z = z0 + j * st;
+      // tuck the terrain mesh a little under highway ribbons so coarse LOD triangles never poke through the asphalt
+      const nr = nearestRoad(x, z, 6.5), h = field.height(x, z) - (nr ? 0.45 * smooth(6.5, 4.2, nr.d) : 0);
       pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
       field.normal(x, z, n); nor[k * 3] = n.x; nor[k * 3 + 1] = n.y; nor[k * 3 + 2] = n.z;
       col[k * 3] = Math.min(1, smooth(0.86, 0.68, n.y) + smooth(60, 110, h) * 0.6); col[k * 3 + 1] = field.path(x, z); col[k * 3 + 2] = Math.min(1, sandW(x, z, h));

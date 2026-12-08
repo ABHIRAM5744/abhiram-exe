@@ -60,6 +60,8 @@ const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace
 (async function boot() {
   const cityModels = {}, townModels = {};
   const gear = {};
+  const carModels = [];   // v14 realistic cars: sedan, hatchback, SUV (falls back to the old city car if missing)
+  const carLoad = Promise.all(['car_sedan', 'car_hatch', 'car_suv'].map((n, i) => load(gltfL, `assets/models/vehicles/${n}.glb`).then(g => { carModels[i] = g; }).catch(e => console.warn('car', n, e))));
   const townLoad = Promise.all(TOWN_ASSETS.map(n => load(gltfL, `assets/models/town/${n}.glb`).then(g => { townModels[n] = g; }).catch(e => console.warn('town asset', n, e))));
   const [avatar, anims, font, grass, brick, brickBump, brickRough, wood, woodBump, woodRough, waterN] = await Promise.all([
     load(gltfL, 'assets/models/Xbot.glb').then(g => { ['backpack', 'visor', 'belt'].forEach(n => load(gltfL, `assets/models/character/${n}.glb`).then(x => { gear[n] = x; })); return g; }), Promise.resolve(null),
@@ -84,7 +86,8 @@ const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace
   const weather = createWeather(scene, quality, fieldTex, physics);
   env.skipReflection(grassSys.mesh, ...forest.chunks.flatMap(c => [...c.near, ...c.mid]));
   const world = buildWorld({ scene, field, physics, textures: { brick, brickBump, brickRough, wood, woodBump, woodRough }, font, quality, effects, models: cityModels, lib, weather });
-  const city = buildCity({ scene, field, physics, models: cityModels, lib, quality, weather, interactItems: world.interact, camera });
+  await carLoad;
+  const city = buildCity({ scene, field, physics, models: cityModels, carModels: carModels.filter(Boolean), lib, quality, weather, interactItems: world.interact, camera });
   const play = buildPlaygrounds({ scene, field, physics, lib, textures: { wood }, interact: world.interact });
   setStatus('Building farms, villages and the harbour', 0.96); await townLoad; await frame();
   const roads = buildRoads({ scene, field, physics, lib, city: cityModels, quality });
@@ -102,8 +105,9 @@ const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace
   const carSpots = ROADS.filter(r => r.id !== 'link').map(r => { const p = r.samples[10]; return { x: p.x - p.dz * 2, z: p.z + p.dx * 2, yaw: Math.atan2(p.dx, p.dz) }; });
   carSpots.push({ x: 7, z: 56, yaw: Math.PI / 2 }, { x: -7, z: 56, yaw: -Math.PI / 2 });
   for (const z of regions.zones) carSpots.push({ x: z.pos.x + 6, z: z.pos.z + 4, yaw: Math.atan2(z.look.x - z.pos.x, z.look.z - z.pos.z) });
-  const vehicles = cityModels.car ? createVehicles({ scene, field, physics, lib, carModel: cityModels.car, spots: carSpots }) : null;
-  const luna = createLuna({ assets: charAssets, scene, physics, field, effects });
+  await carLoad;
+  const vehicles = cityModels.car ? createVehicles({ scene, field, physics, lib, carModel: cityModels.car, carModels: carModels.filter(Boolean), spots: carSpots }) : null;
+  const luna = createLuna({ assets: charAssets, scene, physics, field, effects, quality });
   const birds = { update() {} };
   const post = createPost(renderer, scene, camera, quality); post.resize(innerWidth, innerHeight, dpr);
   const audio = createAudio();
@@ -312,7 +316,7 @@ function start(G) {
   // windows above 58 fps. A step that made fps fall again becomes the ceiling, so it never oscillates.
   const dpr0 = dpr, LADDER = [{ s: 1, sh: 1 }, { s: 0.85, sh: 1 }, { s: 0.85, sh: 2 }, { s: 0.7, sh: 2 }, { s: 0.6, sh: 3 }];
   let step = 0, ceil = 0, good = 0, shF = 0, climbed = false;
-  function applyStep() { const L0 = LADDER[step]; dpr = Math.max(0.5, dpr0 * L0.s); renderer.setPixelRatio(dpr); post.resize(innerWidth, innerHeight, dpr); renderer.shadowMap.autoUpdate = L0.sh === 1; }
+  function applyStep() { const L0 = LADDER[step]; dpr = Math.max(0.5, dpr0 * L0.s); renderer.setPixelRatio(dpr); post.resize(innerWidth, innerHeight, dpr); renderer.shadowMap.autoUpdate = L0.sh === 1; if (post.ao) post.ao.enabled = step === 0; }
   function adapt(dt) {
     if (LADDER[step].sh > 1 && (shF++ % LADDER[step].sh === 0)) renderer.shadowMap.needsUpdate = true;
     frames++; fpsT += dt; if (fpsT < 3) return;

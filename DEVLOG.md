@@ -140,3 +140,22 @@ Tests (RTX 5060 Laptop, real Chrome D3D11, `world.mjs`, 1366×768 unless noted):
   Mid at 844×390 (phone landscape): 61 fps everywhere.
 - Driving: 84 km/h after 5 s from a standstill on the Valley Highway, 99 km/h top on the road. Luna petting works.
 - Same run against the compressed `dist/` build: no errors except one 404 from the static test server.
+
+## v14: 2026-12-08 (realistic cars, roads, AO, Luna fur)
+
+- Cars: three new Blender models (sedan, hatchback, SUV; `blender/scripts/build_cars.py`), ~17k triangles each:
+  lofted body with subdivision and boolean wheel arches, glass cabin with painted roof and pillars, 5-spoke rims,
+  head/tail lamps, indicators, grille, mirrors, handles, plates. Clear-coated paint (MeshPhysicalMaterial) on High,
+  standard PBR paint elsewhere; a soft contact shadow under every car on every tier. Parked cars and city traffic
+  both use them (8 paint colours / random traffic colours). meshopt-compressed to ~230 KB each.
+- Roads: concrete kerbs on both edges of every highway, steel guard rails with posts (you can't drive through them)
+  where the road runs along an embankment, terrain tucked under the asphalt so it never pokes through, direction
+  signs readable from both sides (the back now points to Neon City).
+- Graphics: GTAO ambient occlusion on the High tier; the adaptive ladder switches it off first if fps drops.
+- Luna: shell fur (8 layers on High, 4 on Mid) bound to her skeleton, so it moves with every animation.
+- Skills: blender-*, unreal-* and game-designer skills from EL4CTEO/blender-skills, edemaistre/unreal-expert-skills
+  and setcodes/gamedev-skills installed in `.claude/skills` of the dev folder.
+
+Tests (RTX 5060, plugged in, real Chrome D3D11, `world.mjs`): High 56–97 fps in all 7 zones (draw calls roughly
+double with AO), Low 85–178 fps, driving 84 km/h after 5 s; `car_shots.mjs` against the compressed build: no errors
+apart from the expected /api/health 404 on a static server.

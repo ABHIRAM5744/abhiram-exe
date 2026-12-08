@@ -9,7 +9,7 @@ import { makeNoise } from '../engine/noise.js';
 const THEME = { virus: 'sec', cipherpulse: 'sec', cryptopegion: 'sec', terminal: 'sec', neuroqueue: 'ai', shl: 'ai', bolo: 'ai', patient: 'dev', projectdesk: 'dev', galaxy: 'dev', archive: 'dev', rse: 'client', hq: 'hq' };
 export const themeOf = id => THEME[id] || 'dev';
 
-export function buildCity({ scene, field, physics, models, lib, quality, weather, interactItems, camera }) {
+export function buildCity({ scene, field, physics, models, carModels = [], lib, quality, weather, interactItems, camera }) {
   const nz = makeNoise(2026);
   const emitters = [], animated = [];
   const P = {}; const put = (k, p) => (P[k] = P[k] || []).push(p);
@@ -119,7 +119,16 @@ export function buildCity({ scene, field, physics, models, lib, quality, weather
   const carCount = quality.cars;
   for (let i = 0; i < carCount; i++) {
     const outer = i % 3 === 0, dir = i % 2 ? 1 : -1, R = (outer ? OUTER_R : L.RING_R) + dir * 1.8;
-    const car = models.car.scene.clone(true); car.traverse(o => { if (o.isMesh) { const n = (o.material.name || '').toUpperCase(); o.material = lib[n] || lib.METAL_PAINT; if (n === 'METAL_PAINT') { o.material = o.material.clone(); o.material.color = new THREE.Color().setHSL(nz.rand(), 0.35, 0.28 + nz.rand() * 0.3); } o.castShadow = true; } });
+    let car;
+    if (carModels && carModels.length) {
+      // v14: realistic cars, shared geometry, one paint material per colour
+      const src = carModels[i % carModels.length].scene; src.updateMatrixWorld(true); car = new THREE.Group();
+      const paint = lib.carPaint(new THREE.Color().setHSL(nz.rand(), 0.25 + nz.rand() * 0.35, 0.16 + nz.rand() * 0.4));
+      src.traverse(o => { if (!o.isMesh) return; const n = (o.material.name || '').toUpperCase(); const m = new THREE.Mesh(o.geometry, n === 'METAL_PAINT' ? paint : n === 'GLASS' ? lib.CAR_GLASS : (lib[n] || lib.CAR_PLASTIC)); m.applyMatrix4(o.matrixWorld); m.castShadow = n === 'METAL_PAINT'; car.add(m); });
+      car.add(lib.carShadow()); const w = new THREE.Group(); w.add(car); car = w;
+    } else {
+      car = models.car.scene.clone(true); car.traverse(o => { if (o.isMesh) { const n = (o.material.name || '').toUpperCase(); o.material = lib[n] || lib.METAL_PAINT; if (n === 'METAL_PAINT') { o.material = o.material.clone(); o.material.color = new THREE.Color().setHSL(nz.rand(), 0.35, 0.28 + nz.rand() * 0.3); } o.castShadow = true; } });
+    }
     scene.add(car);
     const em = { pos: new THREE.Vector3(), color: new THREE.Color('#dfeaff'), power: 30, streak: true, kind: 'car' };
     emitters.push(em); cars.push({ car, R, dir, a: nz.rand() * Math.PI * 2, speed: (outer ? 12 : 8) + nz.rand() * 3, em, v: 0 });

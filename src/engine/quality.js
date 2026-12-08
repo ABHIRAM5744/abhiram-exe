@@ -4,7 +4,7 @@
 const PRESETS = {
   low: { samples: 0, shadow: 0, shadowRate: 0, bloom: false, grass: 0, rain: 900, lights: 4, far: 650, fog: 1.7, water: 'simple', trees: 900, effects: false, aniso: 2, dprCap: 1.0, renderScale: 0.85, cars: 4, terrainMin: 1, texScale: 0.5 },
   mid: { samples: 2, shadow: 1024, shadowRate: 2, bloom: true, grass: 36000, rain: 3200, lights: 8, far: 1400, fog: 1.15, water: 'simple', trees: 2200, effects: true, aniso: 4, dprCap: 1.25, renderScale: 1, cars: 8, terrainMin: 0, texScale: 1 },
-  high: { samples: 4, shadow: 2048, shadowRate: 1, bloom: true, grass: 110000, rain: 7000, lights: 12, far: 2600, fog: 1, water: 'reflect', trees: 4200, effects: true, aniso: 8, dprCap: 1.6, renderScale: 1, cars: 12, terrainMin: 0, texScale: 1 },
+  high: { samples: 4, shadow: 2048, shadowRate: 1, bloom: true, grass: 110000, rain: 7000, lights: 12, far: 2600, fog: 1, water: 'reflect', trees: 4200, effects: true, aniso: 8, dprCap: 1.6, renderScale: 1, cars: 12, terrainMin: 0, texScale: 1, ao: true },
 };
 
 export function gpuInfo() {

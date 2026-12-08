@@ -99,6 +99,26 @@ export function createMaterialLibrary(quality, wetness) {
   const EMIT = { EMIT_WARM: '#ffb066', EMIT_CYAN: '#27e1ff', EMIT_MAGENTA: '#ff2bd6', EMIT_RED: '#ff2020', EMIT_AMBER: '#ffaa10', EMIT_GREEN: '#39ff88', EMIT_WHITE: '#eef4ff', EMIT_PURPLE: '#9a5bff' };
   for (const [k, c] of Object.entries(EMIT)) L[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k === 'EMIT_WHITE' ? 3 : 2.6) });
   L.SCREEN = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.3) }); // map assigned per use (ads/terminals)
+  // realistic car materials (blender/scripts/build_cars.py): clear-coated paint on capable GPUs, chrome, black trim, plates
+  L.CAR_CHROME = new THREE.MeshStandardMaterial({ color: '#d6d9de', metalness: 1, roughness: 0.14, envMapIntensity: 1.3 });
+  L.CAR_PLASTIC = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.62, metalness: 0.05 });
+  L.CAR_PLATE = new THREE.MeshStandardMaterial({ color: '#e9e8e0', roughness: 0.5 });
+  L.CAR_GLASS = new THREE.MeshPhysicalMaterial({ color: '#060a0d', roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.9, envMapIntensity: 2.0 });
+  // soft contact shadow under every car (all tiers: grounds the cars even where real shadows are off)
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 8, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,0.75)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const geo = new THREE.PlaneGeometry(5.0, 2.5); geo.rotateX(-Math.PI / 2);
+    L.carShadow = () => { const m = new THREE.Mesh(geo, mat); m.position.y = 0.04; m.renderOrder = 1; return m; }; }
+  const paints = new Map();
+  L.carPaint = color => {
+    const key = new THREE.Color(color).getHexString();
+    if (!paints.has(key)) paints.set(key, quality.high
+      ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.25 })
+      : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.32, envMapIntensity: 1.2 }));
+    return paints.get(key);
+  };
   return L;
 }
 

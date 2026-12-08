@@ -4,24 +4,31 @@
 import * as THREE from 'three';
 import { nearestRoad, CITY_R } from './layout.js';
 
-export function createVehicles({ scene, field, physics, lib, carModel, spots }) {
+export function createVehicles({ scene, field, physics, lib, carModel, carModels = [], spots }) {
   const cars = [], tmp = new THREE.Vector3();
   const hAt = (x, z) => physics.groundAt(x, z);
-  function buildCar(color) {
-    const g = new THREE.Group();
-    carModel.scene.traverse(o => {
+  // v14: realistic Blender cars (sedan / hatchback / SUV) when loaded, the old box car otherwise
+  const models = carModels.length ? carModels : [carModel];
+  function buildCar(color, kind = 0) {
+    const g = new THREE.Group(), model = models[kind % models.length];
+    model.scene.updateMatrixWorld(true);
+    model.scene.traverse(o => {
       if (!o.isMesh) return;
       const name = (o.material.name || '').toUpperCase();
-      let m = lib[name] || lib.METAL_PAINT;
-      if (name === 'METAL_PAINT') { m = m.clone(); m.color = new THREE.Color(color); }
-      const mesh = new THREE.Mesh(o.geometry, m); mesh.applyMatrix4(o.matrixWorld); mesh.castShadow = !name.startsWith('EMIT'); g.add(mesh);
+      let m;
+      if (name === 'METAL_PAINT') m = lib.carPaint ? lib.carPaint(color) : Object.assign(lib.METAL_PAINT.clone(), { color: new THREE.Color(color) });
+      else if (name === 'GLASS' && lib.CAR_GLASS && carModels.length) m = lib.CAR_GLASS;
+      else m = lib[name] || lib.METAL_PAINT;
+      const mesh = new THREE.Mesh(o.geometry, m); mesh.applyMatrix4(o.matrixWorld);
+      mesh.castShadow = /PAINT|PLASTIC|RUBBER/.test(name); mesh.receiveShadow = name === 'METAL_PAINT'; g.add(mesh);
     });
+    if (lib.carShadow) g.add(lib.carShadow());
     // the Blender car faces +X: turn it so the group's forward is +Z
     const wrap = new THREE.Group(); g.rotation.y = -Math.PI / 2; wrap.add(g); scene.add(wrap); return wrap;
   }
-  const COLORS = ['#c0392b', '#2e86de', '#f1c40f', '#ecf0f1', '#27ae60', '#8e44ad', '#e67e22', '#34495e'];
+  const COLORS = ['#9e1b1b', '#1f4e8c', '#d8d8d4', '#1c1d20', '#5f6b73', '#2f5d3a', '#b8860b', '#6b1f3a'];
   spots.forEach((s, i) => {
-    const mesh = buildCar(COLORS[i % COLORS.length]);
+    const mesh = buildCar(COLORS[i % COLORS.length], i);
     const c = { mesh, x: s.x, z: s.z, yaw: s.yaw, v: 0, steer: 0, y: field.height(s.x, s.z), pitch: 0, roll: 0, slip: 0, home: { ...s }, id: i };
     place(c, 1); cars.push(c);
   });

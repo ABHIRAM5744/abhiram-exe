@@ -5,11 +5,25 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 export function createPost(renderer, scene, camera, quality) {
   const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: quality.samples });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
+  // v14: ground-truth ambient occlusion (contact darkening under cars, in corners, under trees) on the High tier only.
+  // The adaptive ladder turns it off first if the frame rate drops.
+  let ao = null;
+  if (quality.ao) {
+    try {
+      const s0 = renderer.getSize(new THREE.Vector2());
+      ao = new GTAOPass(scene, camera, s0.x, s0.y);
+      ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.85;
+      ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12 });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+      composer.addPass(ao);
+    } catch (e) { console.warn('AO unavailable', e); ao = null; }
+  }
   // guard: clamp HDR spikes / NaN so bloom can never spread a black hole
   composer.addPass(new ShaderPass({
     uniforms: { tDiffuse: { value: null } },
@@ -63,5 +77,5 @@ export function createPost(renderer, scene, camera, quality) {
     composer.setPixelRatio(1); composer.setSize(W, H);
     final.uniforms.uRes.value.set(W, H);
   }
-  return { composer, bloom, final, resize };
+  return { composer, bloom, final, resize, get ao() { return ao; } };
 }
