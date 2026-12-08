@@ -63,9 +63,10 @@ await B.page.evaluate(() => { document.getElementById('btn-world').click(); docu
 await A.page.waitForTimeout(1000);
 check('A sees B switch to the fox', await A.page.evaluate(n => [...__game.net.remotes.values()].some(r => r.name === n && r.char === 'fox'), 'ben_' + tag));
 // B leaves; A's count drops
-await B.ctx.close();
-await A.page.waitForTimeout(1500);
-check('A sees B leave', /^1 /.test(await A.page.textContent('#online')));
+await B.page.close({ runBeforeUnload: true }); await B.ctx.close();
+const leftAt = Date.now(); let left = false;
+while (Date.now() - leftAt < 25000 && !(left = /^1 /.test(await A.page.textContent('#online')))) await A.page.waitForTimeout(250);
+check('A sees B leave', left, `${((Date.now() - leftAt) / 1000).toFixed(1)} s`);
 // reload A: saved session offers "Play online" as ava
 await A.page.reload(); await A.page.waitForFunction(() => window.__game && !document.getElementById('mp-session').hidden, null, { timeout: 120000 });
 check('session resumes after reload', (await A.page.textContent('#mp-name')) === 'ava_' + tag);

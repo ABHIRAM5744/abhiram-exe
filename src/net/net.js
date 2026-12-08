@@ -92,6 +92,8 @@ export function createNet({ scene, assets, player, toast }) {
       retryT = setTimeout(connect, wait);
     };
   }
+  // say goodbye when the tab closes so others see us leave at once (not at the next heartbeat)
+  addEventListener('pagehide', () => { if (ws && ws.readyState === 1) ws.close(1000, 'bye'); });
   function disconnect() { wantOnline = false; clearTimeout(retryT); if (ws) ws.close(1000); ws = null; me = null; clearRemotes(); online(); status('offline'); }
   function setChar(id) { if (ws && ws.readyState === 1 && me) ws.send(JSON.stringify({ t: 'char', char: id })); }
   function emote() { if (ws && ws.readyState === 1 && me) ws.send(JSON.stringify({ t: 'emote' })); }

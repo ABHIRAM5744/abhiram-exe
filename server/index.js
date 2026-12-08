@@ -162,7 +162,7 @@ setInterval(() => {
   if (moved.length) broadcast({ t: 'snap', ts: Date.now(), p: moved });
   if (++tick % 100 === 0) for (const p of players.values()) if (Date.now() - p.last > 120_000) p.ws.close(4006, 'idle');
 }, 100);
-setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, 20_000);
+setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, 10_000);
 
 server.listen(PORT, () => console.log(`[http] ABHIRAM.EXE on :${PORT}`));
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { wss.clients.forEach(ws => ws.close(1001, 'server restarting')); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); });
