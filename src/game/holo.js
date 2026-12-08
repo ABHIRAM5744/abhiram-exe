@@ -11,8 +11,12 @@ export function makeHolo(kind, color, label) {
 
   function frame() {
     g.strokeStyle = color; g.globalAlpha = 0.9; g.lineWidth = 2; g.strokeRect(4, 4, S - 8, S - 8);
-    g.globalAlpha = 0.6; g.fillStyle = color; g.font = '700 13px JetBrains Mono, monospace';
-    g.fillText(label.toUpperCase().slice(0, 26), 12, S - 12); g.globalAlpha = 1;
+    g.globalAlpha = 0.6; g.fillStyle = color;
+    // fit the whole label inside the frame: shrink the font first, cut with an ellipsis only as a last resort
+    let txt = label.toUpperCase(), fs = 13; g.font = `700 ${fs}px JetBrains Mono, monospace`;
+    while (fs > 8 && g.measureText(txt).width > S - 24) { fs -= 0.5; g.font = `700 ${fs}px JetBrains Mono, monospace`; }
+    while (txt.length > 4 && g.measureText(txt).width > S - 24) txt = txt.slice(0, -2) + '…';
+    g.fillText(txt, 12, S - 12); g.globalAlpha = 1;
   }
   function scan(t) {
     g.fillStyle = 'rgba(255,255,255,.025)';
