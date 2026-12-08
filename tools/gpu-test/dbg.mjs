@@ -1,0 +1,16 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11','--enable-gpu','--force_high_performance_gpu','--ignore-gpu-blocklist'] });
+const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 } })).newPage();
+page.setDefaultTimeout(180000);
+page.on('console', m => { if (m.type()==='error') console.log('ERR', m.text().slice(0,300)); });
+page.on('pageerror', e => console.log('PAGEERROR', e.message));
+await page.goto('http://127.0.0.1:8791/'); await page.waitForFunction(() => window.__game);
+await page.evaluate(() => document.getElementById('start').click()); await page.waitForTimeout(3000);
+const obs = await page.evaluate(() => { const P = __game.vehicles ? null : null; const ph = __game.player.physics || null; return null; });
+console.log(await page.evaluate(() => { const g=__game; const near=[]; const ph = g.physicsRef; return Object.keys(g).join(','); }));
+const zi = await page.evaluate(() => __game.zones.findIndex(z => z.name==='Pine Ridge'));
+await page.evaluate(i => __game.travelTo(__game.zones[i]), zi); await page.waitForTimeout(4500);
+console.log('pine', JSON.stringify(await page.evaluate(() => { const g=__game, p=g.player.root.position, c=g.camera.position; return { p:[p.x,p.y,p.z].map(Math.round), c:[c.x,c.y,c.z].map(Math.round), far:g.camera.far, near:g.camera.near, fov:g.camera.fov, uiOverlay:[...document.querySelectorAll('.fade,#fade,#flash')].map(e=>e.id+':'+getComputedStyle(e).opacity) }; })));
+await page.screenshot({ path: 'dbg_pine.png' });
+await page.waitForTimeout(3000); await page.screenshot({ path: 'dbg_pine2.png' });
+await browser.close();

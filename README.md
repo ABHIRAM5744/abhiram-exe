@@ -14,9 +14,24 @@ Built by **Siva Abhiram Veera** (cybersecurity · cloud · AI) for the Embarko S
   volleyball) and Neon Arena (running track, climbable stands, goals and a kickable ball).
 - **Day and night:** sunny day, neon dusk, quiet night and a rain storm with real puddle reflections, rain that
   stops under roofs, lightning and wet-street light streaks.
+- **Open world (2 km × 2 km):** the city sits in a valley ringed by 250 m mountains. Three highways lead out to
+  **Green Valley** (farmland, barns, silos, windmills), **Pine Ridge** (a mountain village of log cabins and a
+  chapel) and **Harbour Town** (cottages, docks, fishing boats and a lighthouse on the sea).
+- **Cars:** 8 drivable cars parked in the city and the towns. Press E (or the action button on phones) next to one.
+- **Luna:** a golden retriever with a blue collar tag who lives in the city, roams, follows you, runs from cars
+  and can be petted.
 - **Characters:** four explorer suits (Mixamo X Bot rig + gear modelled in Blender), Bolt the Robot and a Fox.
 - **Multiplayer:** create an account (name + password), see other explorers live with name tags and chat with
   them. Accounts and chat are stored in Postgres; passwords are hashed with scrypt.
+
+## Runs on most devices
+
+The game picks a graphics tier at start (low / mid / high) from the GPU, memory, CPU cores and phone vs laptop,
+then keeps adjusting resolution and shadow updates to hold the frame rate. Force a tier with `?low`, `?mid` or
+`?hq`. What changes per tier: anti-aliasing, shadow map size, bloom, grass and tree counts, rain, draw distance,
+reflective vs simple water, terrain detail. Rendering uses chunked instancing, 3-level tree LOD, chunked terrain
+LOD, a texel-snapped shadow camera that only covers what is near you, and meshopt-compressed models (8.6 MB → 3 MB).
+On phones it opens full screen in landscape and can be added to the home screen.
 
 ## Run it locally
 
@@ -55,4 +70,6 @@ is upgraded. When that happens, accounts and chat history are lost.
 - Bolt the Robot: "RobotExpressive" by Tomás Laulhé (Quaternius), CC0 1.0; modifications by Don McCurdy.
 - Fox: model by PixelMannen (CC0 1.0); rigging and animation by tomkranis (CC BY 4.0); glTF conversion by
   @AsoboStudio and @scurest (CC BY 4.0).
+- Luna: modelled, rigged and animated in Blender by me, after my own golden retriever.
+- Farm, village and harbour buildings, boats and the lighthouse: modelled in Blender for this project.
 - Effekseer runtime (MIT), Three.js (MIT).

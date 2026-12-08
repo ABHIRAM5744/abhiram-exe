@@ -106,3 +106,37 @@ Tests (RTX 5060 Laptop, plugged in, real Chrome D3D11, local Render-equivalent s
   profile and 4 links OK at every size.
 - all_locations.mjs: 13/13 cards open, 0 404s, 0 errors.
 - blackframes.mjs (v11, 6,162 frames): 0 black frames on this GPU.
+
+## v13: 2026-12-08 (open world, cars, Luna, performance tiers)
+
+New:
+- 2 km × 2 km world: valley, ridges, a 250 m mountain ring, a lake and the sea past the south-east coast. Three
+  highways (Valley Highway, Coast Road, Ridge Pass) plus Farm Lane, with road profiles kept under a 9% grade.
+- Green Valley farms, Pine Ridge village and Harbour Town, built from 15 new Blender assets.
+- 8 drivable cars (arcade physics, road vs off-road top speed, handbrake, chase camera, speedometer, engine sound).
+  Remote players' cars show in multiplayer.
+- Luna the golden retriever (blue collar tag) roams the city, follows the player, runs from cars, can be petted.
+- World map with the roads and towns; tap a marker to travel.
+- Phones: full screen + landscape lock on start, PWA manifest, safe-area insets, compact HUD on short screens.
+
+Performance work:
+- Quality tiers (low / mid / high) detected from the GPU string, deviceMemory, cores and device type.
+- Chunked LOD terrain (4 levels, skirts, built lazily), chunked tree instancing with 3 LOD levels (full detail +
+  shadows near, a light mid level, ~30-triangle far trees).
+- Reflective lake water only on High; its mirror pass skips foliage and grass, never re-renders the shadow map and
+  refreshes every 3rd frame. Everywhere else a single-pass water shader.
+- All GLBs meshopt-compressed with gltfpack (8.6 MB → 3.0 MB) for the deployed builds.
+
+Fixes found while testing:
+- Reverted per-chunk instancing of city props (it had raised plaza draw calls from ~970 to 1,400 and Harbour Beach
+  to 4,158).
+- Simple-water vertex shader failed to compile (an #include was not on its own line).
+- A berm of hills between Harbour Town and the sea; mountains now fade out towards the coast.
+- Fishing boats were never placed (the water check also rejected an explicit height); docks were buried.
+- Pine Ridge arrival point sat on a lamp post.
+
+Tests (RTX 5060 Laptop, real Chrome D3D11, `world.mjs`, 1366×768 unless noted):
+- High: 57–61 fps in all 7 zones (Harbour Beach 57–58, was 37). Low (`?low`): 60–61 fps, 0.25–0.9 M triangles.
+  Mid at 844×390 (phone landscape): 61 fps everywhere.
+- Driving: 84 km/h after 5 s from a standstill on the Valley Highway, 99 km/h top on the road. Luna petting works.
+- Same run against the compressed `dist/` build: no errors except one 404 from the static test server.

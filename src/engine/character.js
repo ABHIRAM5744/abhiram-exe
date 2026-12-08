@@ -89,6 +89,6 @@ export function createCharacter({ assets, charId, scene, physics, field, spawn }
     avatar.interact();
     if (target) { st.yaw = Math.atan2(target.x - root.position.x, target.z - root.position.z); }
   }
-  return { root, body, st, update, interact, setCharacter, get charId() { return avatar.char.id; }, get anim() { return st.speed < 0.15 ? 0 : st.speed < 3.2 ? 1 : 2; }, walkTo(p, cb) { st.auto = p.clone(); st.onArrive = cb; }, teleport(x, z) { root.position.set(x, physics.groundAt(x, z), z); body.vel.set(0, 0, 0); } };
+  return { root, body, st, update, interact, setCharacter, get touch() { return touch; }, set avatarVisible(v) { root.visible = v; avatar.setVisible(v); }, get charId() { return avatar.char.id; }, get anim() { return st.speed < 0.15 ? 0 : st.speed < 3.2 ? 1 : 2; }, walkTo(p, cb) { st.auto = p.clone(); st.onArrive = cb; }, teleport(x, z) { root.position.set(x, physics.groundAt(x, z), z); body.vel.set(0, 0, 0); } };
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

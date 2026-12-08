@@ -90,7 +90,7 @@ export function buildCity({ scene, field, physics, models, lib, quality, weather
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.31, R = OUTER_R - 7.5, x = Math.cos(a) * R, z = Math.sin(a) * R; if (Math.hypot(x - L.LAKE.x, z - L.LAKE.z) < L.LAKE.r + 4) continue; const ry = Math.atan2(Math.cos(a), Math.sin(a)) + Math.PI; put('billboard', { pos: v3(x, ground(x, z), z), ry }); boards.push({ x, z }); physics.circles.push({ x, z, r: 0.3 }); emitters.push({ pos: v3(x, ground(x, z) + 5.4, z), color: new THREE.Color('#9a5bff'), power: 16, streak: true, kind: 'ad' }); }
 
   // ── instantiate everything ──
-  for (const [k, list] of Object.entries(P)) if (models[k]) instanceAsset(models[k], list, lib, scene, { shadow: /tree|bench|bin|box|barrier/.test(k), screenMap: k === 'billboard' ? ad.tex : null });
+  for (const [k, list] of Object.entries(P)) if (models[k]) instanceAsset(models[k], list, lib, scene, { shadow: quality.shadow > 0 && /tree|bench|bin|box|barrier/.test(k), screenMap: k === 'billboard' ? ad.tex : null });
 
   // ── light cones + pools (the visible light in the rain) ──
   const coneU = { uTime: { value: 0 }, uRain: { value: 1 } };
@@ -116,7 +116,7 @@ export function buildCity({ scene, field, physics, models, lib, quality, weather
 
   // ── traffic: cars driving both directions on the ring roads ──
   const cars = [];
-  const carCount = quality.low ? 6 : 12;
+  const carCount = quality.cars;
   for (let i = 0; i < carCount; i++) {
     const outer = i % 3 === 0, dir = i % 2 ? 1 : -1, R = (outer ? OUTER_R : L.RING_R) + dir * 1.8;
     const car = models.car.scene.clone(true); car.traverse(o => { if (o.isMesh) { const n = (o.material.name || '').toUpperCase(); o.material = lib[n] || lib.METAL_PAINT; if (n === 'METAL_PAINT') { o.material = o.material.clone(); o.material.color = new THREE.Color().setHSL(nz.rand(), 0.35, 0.28 + nz.rand() * 0.3); } o.castShadow = true; } });
@@ -129,7 +129,7 @@ export function buildCity({ scene, field, physics, models, lib, quality, weather
   // (pavilion roof edges are registered by world.js; here we add awnings)
 
   // ── dynamic light pool + wet streaks ──
-  const POOL = quality.low ? 6 : 12;
+  const POOL = quality.lights;
   const pool = Array.from({ length: POOL }, () => { const l = new THREE.PointLight('#fff', 0, 26, 1.6); scene.add(l); return l; });
   const streakTex = makeStreakTex(); const streaks = [];
   function addStreaks() { for (const e of emitters) if (e.streak && !e._s) { const len = e.kind === 'lamp' ? 9 : 6; const geo = new THREE.PlaneGeometry(e.kind === 'lamp' ? 1.7 : 1.4, len); geo.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: streakTex, color: e.color.clone().multiplyScalar(1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.renderOrder = 2; scene.add(m); streaks.push({ m, e, len }); e._s = true; } }

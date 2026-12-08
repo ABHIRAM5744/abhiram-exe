@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 export function createPost(renderer, scene, camera, quality) {
-  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: quality.low ? 0 : 4 });
+  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: quality.samples });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   // guard: clamp HDR spikes / NaN so bloom can never spread a black hole
@@ -23,7 +23,7 @@ export function createPost(renderer, scene, camera, quality) {
   }));
   const size = renderer.getSize(new THREE.Vector2());
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.55, 0.45, 0.82);
-  composer.addPass(bloom);
+  bloom.enabled = quality.bloom; composer.addPass(bloom);   // Low tier: no bloom (5 blur passes saved)
   composer.addPass(new OutputPass());
 
   const final = new ShaderPass({

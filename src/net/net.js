@@ -10,7 +10,13 @@ const saveSession = s => { try { s ? localStorage.setItem(SESSION_KEY, JSON.stri
 
 export async function serverAvailable() {
   if (location.protocol === 'file:') return false;
-  try { const r = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(6000) }); if (!r.ok) return false; const j = await r.json(); return j && j.ok === true; } catch { return false; }
+  // two tries with a generous timeout: the first frames (shader compiles) can block the page for seconds on slow
+  // devices, and a sleeping Render instance takes a while to wake up
+  for (let k = 0; k < 2; k++) {
+    try { const r = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(15000) }); if (r.status === 404) return false; if (r.ok) { const j = await r.json(); if (j && j.ok === true) return true; } } catch { }
+    await new Promise(res => setTimeout(res, 1500));
+  }
+  return false;
 }
 export async function auth(kind, name, password) {
   const r = await fetch(`/api/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password }) });
@@ -20,7 +26,7 @@ export async function auth(kind, name, password) {
 }
 export async function logout() { const s = loadSession(); saveSession(null); if (s) fetch('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.token } }).catch(() => {}); }
 
-export function createNet({ scene, assets, player, toast }) {
+export function createNet({ scene, assets, player, toast, makeCar = null }) {
   const remotes = new Map(); let ws = null, me = null, wantOnline = false, retry = 0, retryT = null, lastSend = 0, lastPos = new THREE.Vector3(1e9, 0, 0), lastA = -1, lastRy = 0;
   let clockOffset = 0, unread = 0; const status = t => { $('chat-status').textContent = t; };
   const online = () => { const n = remotes.size + (me ? 1 : 0); const el = $('online'); el.hidden = !me; el.textContent = `${n} explorer${n === 1 ? '' : 's'} online`; };
@@ -54,7 +60,7 @@ export function createNet({ scene, assets, player, toast }) {
     avatar.group.position.set(p.x, p.y, p.z); avatar.group.rotation.y = p.ry;
     remotes.set(p.id, { id: p.id, name: p.name, char: p.char, avatar, buf: [{ t: Date.now() + clockOffset, x: p.x, y: p.y, z: p.z, ry: p.ry, a: p.a || 0 }], speed: 0, prev: new THREE.Vector3(p.x, p.y, p.z) });
   }
-  function removeRemote(id) { const r = remotes.get(id); if (!r) return; r.avatar.dispose(); remotes.delete(id); }
+  function removeRemote(id) { const r = remotes.get(id); if (!r) return; r.avatar.dispose(); if (r.car) scene.remove(r.car); remotes.delete(id); }
   function clearRemotes() { for (const id of [...remotes.keys()]) removeRemote(id); }
 
   function onMessage(m) {
@@ -103,7 +109,7 @@ export function createNet({ scene, assets, player, toast }) {
     // send own state at up to 10 Hz when moving, otherwise a keep-alive every 2 s
     const now = performance.now();
     if (ws && ws.readyState === 1 && me) {
-      const p = player.root.position, a = player.anim, moved = p.distanceTo(lastPos);
+      const p = player.root.position, a = player.driving ? 3 : player.anim, moved = p.distanceTo(lastPos);
       if ((now - lastSend > 100 && (moved > 0.05 || a !== lastA || Math.abs(player.st.yaw - lastRy) > 0.05)) || now - lastSend > 2000) {
         ws.send(JSON.stringify({ t: 'state', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), ry: +player.st.yaw.toFixed(3), a, tp: moved > 25 ? 1 : 0 }));
         lastSend = now; lastPos.copy(p); lastA = a; lastRy = player.st.yaw;
@@ -121,7 +127,12 @@ export function createNet({ scene, assets, player, toast }) {
       let d = s1.ry - s0.ry; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y = s0.ry + d * k;
       const sp = tmp.copy(g.position).sub(r.prev).setY(0).length() / Math.max(dt, 1e-3); r.prev.copy(g.position);
       r.speed += ((s1.a === 0 ? 0 : sp) - r.speed) * Math.min(1, dt * 6);
-      r.avatar.update(dt, r.speed, true, false);
+      // remote player in a car: show a car (with their name tag on it) instead of the walking avatar
+      const inCar = s1.a === 3 && makeCar;
+      if (inCar && !r.car) { r.car = makeCar('#9aa7b8'); }
+      if (r.car) { r.car.visible = !!inCar; if (inCar) { r.car.position.copy(g.position); r.car.rotation.set(0, g.rotation.y, 0); } }
+      r.avatar.model.visible = !inCar;
+      r.avatar.update(dt, inCar ? 0 : r.speed, true, false);
     }
   }
   return { connect, disconnect, update, setChar, emote, openChat, get online() { return !!me; }, get remotes() { return remotes; } };

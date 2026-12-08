@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { makeQuality } from './engine/quality.js';
+import { buildRegions } from './game/regions.js';
+import { buildRoads } from './game/roads.js';
+import { createVehicles } from './game/vehicles.js';
+import { createLuna } from './game/luna.js';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { generateHeightfield, buildTerrainMesh, fieldTexture, wetU } from './engine/terrain.js';
 import { createGrass, createForest } from './engine/vegetation.js';
@@ -13,7 +19,7 @@ import { createEffects } from './engine/effects.js';
 import { createPost } from './engine/post.js';
 import { createAudio } from './engine/audio.js';
 import { buildWorld } from './game/world.js';
-import { L } from './game/layout.js';
+import { L, ROADS, CITY_R } from './game/layout.js';
 import { createUI, settings, saveSettings } from './game/ui.js';
 import { buildPlaygrounds } from './game/playgrounds.js';
 import { createNet } from './net/net.js';
@@ -26,10 +32,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const coarse = matchMedia('(pointer:coarse)').matches;
 const qp = new URLSearchParams(location.search);
 const qset = settings.quality;
-const low = qp.has('hq') ? false : qp.has('low') || qset === 'low' || (qset === 'auto' && (coarse || Math.min(innerWidth, innerHeight) < 700));
-const DPR_CAP = { low: 1.2, medium: 1.35, ultra: 2 }[qset] || (low ? 1.4 : 1.6);
-let dpr = Math.min(devicePixelRatio || 1, DPR_CAP);
-const quality = { low, dpr };
+// adaptive graphics: tier from the real device (GPU, memory, phone) → budgets for every system
+const quality = makeQuality(qset, qp);
+let dpr = quality.dpr;
+console.info(`[quality] ${quality.tier} (detected ${quality.detected}) · ${quality.gpu} · dpr ${dpr.toFixed(2)}`);
 const setStatus = (txt, p) => { $('load-txt').textContent = txt; if (p != null) $('load-bar').style.width = Math.round(p * 100) + '%'; };
 
 // ── renderer ──
@@ -38,21 +44,23 @@ renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight);
 // If the browser resets the GPU (driver hiccup, phone memory pressure) the canvas goes black: say so and recover.
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); const n = document.getElementById('gpu-lost'); if (n) n.hidden = false; setTimeout(() => location.reload(), 2500); });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = quality.shadow > 0; renderer.shadowMap.type = quality.high ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.2, quality.far);
 
 // ── load assets ──
 const manager = new THREE.LoadingManager();
 manager.onProgress = (url, a, b) => setStatus(`Loading assets  ${a}/${b}`, a / b * 0.75);
-const gltfL = new GLTFLoader(manager), texL = new THREE.TextureLoader(manager), fontL = new FontLoader(manager);
+const gltfL = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder), texL = new THREE.TextureLoader(manager), fontL = new FontLoader(manager);
 const CITY_ASSETS = ['tower_fins', 'tower_crown', 'tower_block', 'apartment', 'lab_cyan', 'lab_magenta', 'storefront', 'streetlight', 'traffic_signal', 'electrical_box', 'barrier', 'bench', 'trash_bin', 'manhole', 'drain', 'street_sign', 'billboard', 'server_rack', 'kiosk', 'monitor', 'workstation', 'security_camera', 'control_panel', 'planter_tree_a', 'planter_tree_b', 'planter_bush', 'car'];
+const TOWN_ASSETS = ['farmhouse', 'barn', 'silo', 'windmill', 'windmill_blades', 'haybale', 'fence', 'tractor', 'cabin', 'chapel', 'cottage_blue', 'cottage_yellow', 'cottage_white', 'lighthouse', 'fishing_boat'];
 const load = (l, url) => new Promise((res, rej) => l.load(url, res, undefined, rej));
-const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace = /bump|rough|water/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
+const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace = /bump|rough|water/.test(url) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = quality.aniso; return t; });
 
 (async function boot() {
-  const cityModels = {};
+  const cityModels = {}, townModels = {};
   const gear = {};
+  const townLoad = Promise.all(TOWN_ASSETS.map(n => load(gltfL, `assets/models/town/${n}.glb`).then(g => { townModels[n] = g; }).catch(e => console.warn('town asset', n, e))));
   const [avatar, anims, font, grass, brick, brickBump, brickRough, wood, woodBump, woodRough, waterN] = await Promise.all([
     load(gltfL, 'assets/models/Xbot.glb').then(g => { ['backpack', 'visor', 'belt'].forEach(n => load(gltfL, `assets/models/character/${n}.glb`).then(x => { gear[n] = x; })); return g; }), Promise.resolve(null),
     load(fontL, 'assets/fonts/helvetiker_bold.typeface.json').catch(() => null),
@@ -60,22 +68,28 @@ const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace
     tex('grass.jpg'), tex('brick_diffuse.jpg'), tex('brick_bump.jpg'), tex('brick_roughness.jpg'), tex('wood_diffuse.jpg'), tex('wood_bump.jpg'), tex('wood_roughness.jpg'), tex('waternormals.jpg'),
   ].map((p, i) => i >= 3 && i < 3 + CITY_ASSETS.length ? p : p)).then(r => [r[0], r[1], r[2], ...r.slice(3 + CITY_ASSETS.length)]);
   setStatus('Generating terrain', 0.8); await frame();
-  const field = generateHeightfield(5744);
-  const terrain = buildTerrainMesh(field, grass, quality); scene.add(terrain);
+  const BT = { t: performance.now() }, mark = k => { const n = performance.now(); BT[k] = Math.round(n - BT.t); BT.t = n; };
+  mark('assets');
+  const field = generateHeightfield(5744); mark('heightfield');
+  const terrain = buildTerrainMesh(field, grass, quality); scene.add(terrain.mesh); terrain.update(new THREE.Vector3(L.SPAWN.x, 0, L.SPAWN.z), true); mark('terrainMesh');
   setStatus('Growing grass and forest', 0.88); await frame();
   const env = createEnvironment({ scene, renderer, waterNormals: waterN, quality });
   const fieldTex = fieldTexture(field);
   const grassSys = createGrass(fieldTex, quality); scene.add(grassSys.mesh);
   const lib = createMaterialLibrary(quality, wetU);
   const physics = createPhysics(field);
-  const forest = createForest(field, quality, scene); physics.circles.push(...forest.colliders);
+  const forest = createForest(field, quality, scene); physics.circles.push(...forest.colliders); mark('forest');
   setStatus('Building Neon District', 0.94); await frame();
   const effects = createEffects(renderer);
   const weather = createWeather(scene, quality, fieldTex, physics);
+  env.skipReflection(grassSys.mesh, ...forest.chunks.flatMap(c => [...c.near, ...c.mid]));
   const world = buildWorld({ scene, field, physics, textures: { brick, brickBump, brickRough, wood, woodBump, woodRough }, font, quality, effects, models: cityModels, lib, weather });
   const city = buildCity({ scene, field, physics, models: cityModels, lib, quality, weather, interactItems: world.interact, camera });
   const play = buildPlaygrounds({ scene, field, physics, lib, textures: { wood }, interact: world.interact });
-  city.emitters.push(...world.emitters, ...play.emitters); city.addStreaks(); weather.buildDrips();
+  setStatus('Building farms, villages and the harbour', 0.96); await townLoad; await frame();
+  const roads = buildRoads({ scene, field, physics, lib, city: cityModels, quality });
+  mark('city'); const regions = buildRegions({ scene, field, physics, lib, town: townModels, city: cityModels, quality }); mark('regions');
+  city.emitters.push(...world.emitters, ...play.emitters, ...roads.emitters, ...regions.emitters); city.addStreaks(); weather.buildDrips();
   await Promise.all(['backpack', 'visor', 'belt'].map(n => gear[n] ? null : load(gltfL, `assets/models/character/${n}.glb`).then(x => { gear[n] = x; }).catch(() => {})));
   // extra characters load in parallel with the city; a failed one simply drops out of the picker
   const charAssets = { xbot: avatar, gear };
@@ -84,11 +98,18 @@ const tex = url => load(texL, 'assets/textures/' + url).then(t => { t.colorSpace
   const startChar = available.find(c => c.id === settings.char) ? settings.char : 'explorer';
   const player = createCharacter({ assets: charAssets, charId: startChar, scene, physics, field, spawn: L.SPAWN });
   player.assets = charAssets; player.available = available;
+  // drivable cars: at the city end of every highway, one beside the plaza, and one in each town
+  const carSpots = ROADS.filter(r => r.id !== 'link').map(r => { const p = r.samples[10]; return { x: p.x - p.dz * 2, z: p.z + p.dx * 2, yaw: Math.atan2(p.dx, p.dz) }; });
+  carSpots.push({ x: 7, z: 56, yaw: Math.PI / 2 }, { x: -7, z: 56, yaw: -Math.PI / 2 });
+  for (const z of regions.zones) carSpots.push({ x: z.pos.x + 6, z: z.pos.z + 4, yaw: Math.atan2(z.look.x - z.pos.x, z.look.z - z.pos.z) });
+  const vehicles = cityModels.car ? createVehicles({ scene, field, physics, lib, carModel: cityModels.car, spots: carSpots }) : null;
+  const luna = createLuna({ assets: charAssets, scene, physics, field, effects });
   const birds = { update() {} };
   const post = createPost(renderer, scene, camera, quality); post.resize(innerWidth, innerHeight, dpr);
   const audio = createAudio();
+  mark('rest'); console.info('[boot ms]', JSON.stringify(BT)); window.__boot = BT;
   setStatus('Ready', 1);
-  start({ field, env, grassSys, forest, physics, effects, world, player, birds, post, audio, weather, city, play });
+  start({ field, env, grassSys, forest, physics, effects, world, player, birds, post, audio, weather, city, play, terrain, regions, vehicles, luna });
 })().catch(e => { console.error(e); setStatus('Could not start: ' + e.message); });
 const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
@@ -105,14 +126,44 @@ function mapBackground(field, range) {
   g.putImageData(im, 0, 0); return c;
 }
 
+// World map: hill-shaded relief with sea, lakes, beaches, farm plots, towns, the city grid and snowy peaks.
+function worldMap(field, range) {
+  const S = 640, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), n = new THREE.Vector3();
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const wx = (x / S - 0.5) * 2 * range, wz = (y / S - 0.5) * 2 * range, h = field.height(wx, wz); field.normal(wx, wz, n);
+    const shade = 0.6 + 0.5 * Math.max(0, n.x * -0.55 + n.y * 0.6 + n.z * -0.55);
+    let col;
+    if (h < 0.15) col = [38, 92, 128];
+    else if (h < 1.4) col = [214, 196, 150];
+    else if (h > 170) col = [235, 238, 242];
+    else if (h > 95) col = [128, 124, 116];
+    else col = [78 + h * 0.3, 118 - h * 0.15, 62];
+    const [farm, town] = field.zone(wx, wz);
+    if (farm > 0.3 && h > 1.4) { const k = ((Math.floor((wx * 0.94 - wz * 0.34) / 46) + Math.floor((wx * 0.34 + wz * 0.94) / 30)) & 3); col = [[196, 168, 82], [96, 140, 58], [120, 88, 56], [180, 160, 70]][k]; }
+    if (town > 0.3) col = [196, 186, 168];
+    if (Math.hypot(wx, wz) < CITY_R) col = (Math.abs(wx) % 24 < 3 || Math.abs(wz) % 24 < 3) ? [96, 104, 120] : [58, 64, 78];
+    const k = (y * S + x) * 4; im.data[k] = Math.min(255, col[0] * shade); im.data[k + 1] = Math.min(255, col[1] * shade); im.data[k + 2] = Math.min(255, col[2] * shade); im.data[k + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+
 function start(G) {
-  const { field, env, grassSys, forest, physics, effects, world, player, birds, post, audio, weather, city, play } = G;
+  const { field, env, grassSys, forest, physics, effects, world, player, birds, post, audio, weather, city, play, terrain, regions, vehicles, luna } = G;
   const MAP_R = 190;
   // ── UI ──
   const card = $('card'), inv = $('inv'), prompt = $('prompt');
   const seen = new Set();
   const levelItems = world.interact.filter(i => i.type !== 'link' && i.data.id !== 'identity');
-  const ui = createUI({ interact: world.interact, mapBg: mapBackground(field, MAP_R), mapRange: MAP_R, onTravel: it => { stopTour(); travel(it, true); }, onSettings: applySettings });
+  const idItem = world.interact.find(i => i.data.id === 'identity');
+  const ZONES = [
+    { id: 'plaza', name: 'Neon Plaza', color: '#27e1ff', blurb: 'The ABHIRAM.EXE monument and all 12 project pavilions', pos: new THREE.Vector3(L.SPAWN.x, 0, L.SPAWN.z), look: new THREE.Vector3(0, 0, 0) },
+    { id: 'overlook', name: 'Mountain Overlook', color: '#8ab4ff', blurb: 'Hilltop over the forest and peaks, with the profile terminal', pos: idItem.pos.clone().add(new THREE.Vector3(5, 0, 2)), look: idItem.pos.clone() },
+    ...play.zones.map(z => ({ ...z, color: '#ffd23d' })),
+    ...regions.zones.map(z => ({ ...z, color: '#3dff8f' })),
+  ];
+  const ui = createUI({ interact: world.interact, mapBg: mapBackground(field, MAP_R), mapRange: MAP_R, worldBg: () => worldMap(field, L.SIZE / 2), worldRange: L.SIZE / 2, zones: ZONES, roads: ROADS, onZone: z => { stopTour(); travelTo(z); }, onTravel: it => { stopTour(); travel(it, true); }, onSettings: applySettings });
+  ui.setMapMode('world');
+  document.getElementById('map-seg')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ui.setMapMode(b.dataset.m); document.querySelectorAll('#map-seg button').forEach(x => x.classList.toggle('on', x === b)); ui.drawMap(player.root.position, player.st.yaw); });
   function openCard(it) {
     if (it.type === 'profile') return openInv(it);
     let p = it.data; inv.classList.add('hidden');
@@ -150,12 +201,6 @@ function start(G) {
   levelItems.forEach(it => { const b = document.createElement('button'); b.textContent = it.type === 'profile' ? 'P1' : it.data.level; b.title = it.data.name; b.style.setProperty('--c', it.color); it.btn = b; b.onclick = () => { stopTour(); travel(it, true); }; lb.appendChild(b); });
   $('btn-map').onclick = () => { closeAll(); ui.toggle('map'); };
   // ── World panel: playgrounds + time of day ──
-  const idItem = world.interact.find(i => i.data.id === 'identity');
-  const ZONES = [
-    { id: 'plaza', name: 'Neon Plaza', blurb: 'The ABHIRAM.EXE monument and all 12 project pavilions', pos: new THREE.Vector3(L.SPAWN.x, 0, L.SPAWN.z), look: new THREE.Vector3(0, 0, 0) },
-    { id: 'overlook', name: 'Mountain Overlook', blurb: 'Hilltop over the forest and peaks, with the profile terminal', pos: idItem.pos.clone().add(new THREE.Vector3(5, 0, 2)), look: idItem.pos.clone() },
-    ...play.zones,
-  ];
   $('zone-list').innerHTML = ZONES.map((z, i) => `<button class="zone" data-i="${i}"><b>${esc(z.name)}</b><span>${esc(z.blurb)}</span></button>`).join('');
   $('zone-list').onclick = e => { const b = e.target.closest('.zone'); if (b) { stopTour(); travelTo(ZONES[+b.dataset.i]); } };
   const syncSeg = () => $('time-seg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === settings.time));
@@ -163,7 +208,7 @@ function start(G) {
   syncSeg();
   $('btn-world').onclick = () => { closeAll(); ui.toggle('zones'); syncSeg(); };
   function travelTo(z) {
-    closeAll(); ui.close(); hit = 1; audio.warp();
+    closeAll(); ui.close(); hit = 1; audio.warp(); leaveCar(true);
     setTimeout(() => { player.teleport(z.pos.x, z.pos.z); player.st.yaw = Math.atan2(z.look.x - z.pos.x, z.look.z - z.pos.z); player.st.camYaw = player.st.yaw + Math.PI; effects.burst(z.pos.x, player.root.position.y + 0.1, z.pos.z); ui.toast(z.name); }, 200);
   }
   play.onGoal = sc => { ui.toast(`GOAL!  ${sc[0]} – ${sc[1]}`); audio.warp(); };
@@ -172,8 +217,19 @@ function start(G) {
   $('btn-pause').onclick = () => { closeAll(); ui.toggle('pause'); };
   $('btn-sound').onclick = e => { e.currentTarget.textContent = audio.toggle() ? 'Sound off' : 'Sound on'; };
   $('btn-tour').onclick = () => tour ? stopTour() : startTour();
-  let near = null;
-  const act = () => { if (near) openCard(near); };
+  let near = null, nearCar = null, nearLuna = false;
+  function leaveCar(silent) {
+    if (!vehicles || !vehicles.driving) return;
+    const out = vehicles.exit(); player.teleport(out.x, out.z); player.avatarVisible = true; player.st.camYaw = player.st.yaw + Math.PI;
+    camera.fov = innerWidth < innerHeight ? 68 : 55; camera.updateProjectionMatrix(); if (!silent) audio.blip(330);
+    document.body.classList.remove('driving');
+  }
+  const act = () => {
+    if (vehicles && vehicles.driving) return leaveCar();
+    if (nearCar) { closeAll(); stopTour(); vehicles.enter(nearCar); player.avatarVisible = false; audio.blip(520); document.body.classList.add('driving'); ui.toast('Driving · W/S throttle · A/D steer · Space handbrake · E to get out'); return; }
+    if (nearLuna && luna) { if (luna.pet()) ui.toast('Luna wags her tail 🐾'); audio.blip(880); player.interact(luna.pos); return; }
+    if (near) openCard(near);
+  };
   prompt.onclick = act; $('btn-act').onclick = act;
   addEventListener('keydown', e => {
     if (/INPUT|SELECT/.test(e.target.tagName)) { if (e.code === 'Escape') e.target.blur(); return; }
@@ -225,9 +281,14 @@ function start(G) {
   $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 900);
   $('title').classList.remove('hidden');
   // multiplayer: remote players, chat, presence (solo when there is no server, e.g. on a static host)
-  const net = createNet({ scene, assets: player.assets, player, toast: m => ui.toast(m) });
+  const net = createNet({ scene, assets: player.assets, player, toast: m => ui.toast(m), makeCar: vehicles ? vehicles.makeCar : null });
+  // full screen: the HUD button, and automatically on phones when play starts (iOS Safari: Add to Home Screen)
+  const goFull = () => { const d = document.documentElement; if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); };
+  $('btn-full').onclick = () => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : goFull();
+  addEventListener('resize', () => setTimeout(onResize, 120));
   function begin(online) {
     if (online) net.connect();
+    if (coarse) goFull();
     if (started) return; started = true; startT = clock.elapsedTime;
     audio.start(); audio.blip(440); audio.warp();
     $('title').classList.add('out'); setTimeout(() => $('title').classList.add('hidden'), 900);
@@ -262,12 +323,28 @@ function start(G) {
     window.__quality = { step, ceil, fps: Math.round(fps), dpr };
   }
   const camFrom = new THREE.Vector3(), lookFrom = new THREE.Vector3();
+  let frameNo = 0;
   function loop() {
     requestAnimationFrame(loop);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     const since = started ? t - startT : -1, cinematic = !started || since < 2.8;
     player.st.blocked = !!ui.state.open || !started;
-    player.update(dt, camera, cinematic);
+    let drive = null;
+    if (vehicles && vehicles.driving) {
+      // driving: the car owns movement and the camera; the (hidden) player rides along for zones, net and Luna
+      vehicles.setTouch(...(player.touch ? [player.touch.x, player.touch.y] : [0, 0]));
+      drive = vehicles.update(dt, camera); const c = vehicles.driving;
+      player.root.position.set(c.x, c.y, c.z); player.st.yaw = c.yaw; player.st.speed = Math.abs(c.v); player.driving = true;
+    } else {
+      player.driving = false; vehicles && vehicles.update(dt, camera);
+      player.update(dt, camera, cinematic);
+    }
+    audio.engine && audio.engine(drive ? Math.abs(drive.speed) : 0, drive ? drive.throttle : 0, !!drive);
+    if (drive && drive.bump) audio.land();
+    const sp = $('speedo'); if (sp) { sp.hidden = !drive; if (drive) sp.textContent = `${drive.kmh} km/h`; }
+    if (luna) luna.update(dt, player, player.charId === 'luna', vehicles ? vehicles.cars : []);
+    if (frameNo++ % 8 === 0) { terrain.update(camera.position); forest.update(t, camera.position); } else forest.update(t);
+    regions.update(t, dt);
     if (cinematic) {
       // slow drone orbit over the park, then swoop down behind the player
       const a = t * 0.035 + 1.2, orbit = new THREE.Vector3(Math.cos(a) * 64, 16 + Math.sin(t * 0.13) * 3, Math.sin(a) * 64), lookAt = new THREE.Vector3(0, 7, 0);
@@ -288,7 +365,7 @@ function start(G) {
     audio.setRain(w.rain);
     let sd = 99; for (const e of world.emitters) if (e.kind === 'sign') sd = Math.min(sd, e.pos.distanceTo(pos)); audio.setBuzz(Math.max(0, 1 - sd / 9) * 0.6);
     grassSys.update(t, camera, started ? pos : camera.position.clone().setY(0).multiplyScalar(0.35));
-    forest.update(t); birds.update(t, dt); world.update(t, camera); play.update(t, dt, started ? player : null); net.update(dt);
+    birds.update(t, dt); world.update(t, camera); play.update(t, dt, started ? player : null); net.update(dt);
     effects.update(dt, started ? pos : new THREE.Vector3(9999, 0, 9999));
     if (player.st.step) weather.splashAt(pos.x, pos.y, pos.z);
     if (player.st.landed) weather.splashAt(pos.x, pos.y, pos.z, 2);
@@ -300,18 +377,24 @@ function start(G) {
 
     // interaction prompt + location label
     near = null; let nd = 1e9, zoneName = '';
-    for (const it of world.interact) {
+    const driving = vehicles && vehicles.driving;
+    nearCar = !driving && vehicles ? vehicles.nearest(pos) : null;
+    nearLuna = !driving && luna && player.charId !== 'luna' && luna.pos.distanceTo(pos) < 2.4;
+    for (const it of driving ? [] : world.interact) {
       const d = Math.hypot(it.pos.x - pos.x, it.pos.z - pos.z);
       if (d < it.radius && d < nd && Math.abs(it.pos.y - pos.y) < 2.5) { nd = d; near = it; }
       if (d < 12 && it.type === 'project') zoneName = `Level ${String(it.data.level).padStart(2, '0')} · ${it.data.name}`;
     }
     if (!zoneName) zoneName = Math.hypot(pos.x - L.ARENA.x, pos.z - L.ARENA.z) < L.ARENA.r + 6 ? 'Neon Arena' : Math.hypot(pos.x - L.LAKE.x, pos.z - L.LAKE.z) > L.LAKE.r - 4 && Math.hypot(pos.x - L.LAKE.x, pos.z - L.LAKE.z) < L.LAKE.r + 24 && pos.x > L.LAKE.x + 20 ? 'Harbour Beach' : Math.hypot(pos.x, pos.z) < L.PLAZA_R + 4 ? 'Neon Plaza' : Math.hypot(pos.x - L.LOOK.x, pos.z - L.LOOK.z) < L.LOOK.r + 4 ? 'Mountain Overlook' : Math.hypot(pos.x - L.LAKE.x, pos.z - L.LAKE.z) < L.LAKE.r + 25 ? 'Harbour basin' : Math.hypot(pos.x, pos.z) < 75 ? 'Ring road district' : Math.hypot(pos.x, pos.z) < 180 ? 'Neon District' : 'City outskirts';
+    for (const z of regions.zones) if (Math.hypot(z.look.x - pos.x, z.look.z - pos.z) < 160) zoneName = z.name;
+    if (!zoneName && Math.hypot(pos.x, pos.z) > CITY_R + 20) zoneName = pos.y > 90 ? 'The mountains' : 'Open country';
     $('loc').textContent = zoneName;
-    if (started && near && !ui.state.open) {
-      prompt.classList.remove('hidden'); prompt.style.setProperty('--c', near.color);
-      const what = near.type === 'link' ? `Open ${near.data.name.toLowerCase()}` : near.type === 'profile' ? 'View profile' : `Enter · ${near.data.name}`;
+    const promptFor = driving ? { color: '#27e1ff', what: 'Get out of the car' } : nearCar ? { color: '#ffd23d', what: 'Drive this car' } : nearLuna ? { color: '#2f7bff', what: 'Pet Luna' } : near ? { color: near.color, what: near.type === 'link' ? `Open ${near.data.name.toLowerCase()}` : near.type === 'profile' ? 'View profile' : `Enter · ${near.data.name}` } : null;
+    if (started && promptFor && !ui.state.open) {
+      prompt.classList.remove('hidden'); prompt.style.setProperty('--c', promptFor.color);
+      const what = promptFor.what;
       prompt.innerHTML = coarse ? esc(what) : `<kbd>E</kbd>${esc(what)}`;
-      $('btn-act').classList.toggle('hidden', !coarse);
+      $('btn-act').classList.toggle('hidden', !coarse); $('btn-act').textContent = driving ? 'Exit car' : nearCar ? 'Drive' : nearLuna ? 'Pet Luna' : 'Enter';
     } else { prompt.classList.add('hidden'); $('btn-act').classList.add('hidden'); }
     $('progress').textContent = `${[...seen].filter(i => i.type === 'project').length}/12 projects discovered`;
 
@@ -326,5 +409,5 @@ function start(G) {
   loop();
   function onResize() { camera.aspect = innerWidth / innerHeight; camera.fov = innerWidth < innerHeight ? 68 : 55; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.resize(innerWidth, innerHeight, dpr); }
   addEventListener('resize', onResize); onResize();
-  window.__game = { camera, renderer, scene, player, world, travel, env, ui, post, net, play };
+  window.__game = { camera, renderer, scene, player, world, travel, travelTo, env, ui, post, net, play, vehicles, luna, terrain, regions, quality, zones: ZONES, act, physics };
 }

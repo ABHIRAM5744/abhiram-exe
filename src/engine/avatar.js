@@ -93,5 +93,6 @@ export function createAvatar({ assets, charId, scene, parent = scene, name = nul
   }
   function interact() { reach = 1; if (wave) { wave.reset(); wave.setEffectiveWeight(1).play(); } }
   function dispose() { parent.remove(group); for (const g of gearList) scene.remove(g.m); mixer.stopAllAction(); if (tag) { tag.material.map.dispose(); tag.material.dispose(); } }
-  return { group, model, update, interact, dispose, char: ch, height: M.height };
+  function setVisible(v) { group.visible = v; for (const g of gearList) g.m.visible = v; }
+  return { group, model, update, interact, dispose, setVisible, char: ch, height: M.height };
 }

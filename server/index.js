@@ -16,11 +16,11 @@ import { createStore } from './store.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +process.env.PORT || 10000;
-const PUBLIC = ['index.html', 'style.css', 'src', 'assets'];
-const CHAR_IDS = new Set(['explorer', 'crimson', 'volt', 'ghost', 'robot', 'fox']);
+const PUBLIC = ['index.html', 'style.css', 'manifest.webmanifest', 'src', 'assets'];
+const CHAR_IDS = new Set(['explorer', 'crimson', 'volt', 'ghost', 'robot', 'fox', 'luna']);
 const RESERVED = new Set(['admin', 'system', 'server', 'moderator', 'mod', 'root', 'abhiram', 'abhiramexe', 'claude', 'anthropic']);
-const MAX_PLAYERS = 64, WORLD = 330, MAX_SPEED = 40; // m/s (fast travel teleports are allowed separately)
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wasm': 'application/wasm', '.efk': 'application/octet-stream', '.dds': 'application/octet-stream', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.hdr': 'application/octet-stream' };
+const MAX_PLAYERS = 64, WORLD = 1030, MAX_SPEED = 70; // m/s (fast travel teleports are allowed separately)
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wasm': 'application/wasm', '.efk': 'application/octet-stream', '.dds': 'application/octet-stream', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.hdr': 'application/octet-stream' };
 
 const store = await createStore();
 console.log(`[store] ${store.kind}${store.kind === 'memory' ? ' (accounts reset on restart; set DATABASE_URL for Postgres)' : ''}`);
@@ -135,10 +135,10 @@ wss.on('connection', (ws, req) => {
     me.last = Date.now();
     if (m.t === 'state') {
       const { x, y, z, ry, a } = m;
-      if (![x, y, z, ry].every(Number.isFinite) || Math.abs(x) > WORLD || Math.abs(z) > WORLD || y < -20 || y > 200) return;
+      if (![x, y, z, ry].every(Number.isFinite) || Math.abs(x) > WORLD || Math.abs(z) > WORLD || y < -20 || y > 400) return;
       const dt = Math.max(0.05, (Date.now() - me.lastPos) / 1000), dist = Math.hypot(x - me.x, z - me.z);
       if (dist / dt > MAX_SPEED && !m.tp) return;                          // implausible move: ignore (client corrects)
-      me.x = x; me.y = y; me.z = z; me.ry = ry; me.a = a === 1 || a === 2 ? a : 0; me.lastPos = Date.now(); me.dirty = true;
+      me.x = x; me.y = y; me.z = z; me.ry = ry; me.a = a === 1 || a === 2 || a === 3 ? a : 0; me.lastPos = Date.now(); me.dirty = true;
     } else if (m.t === 'chat') {
       const text = cleanText(m.text); if (!text) return;
       const now = Date.now(); me.chatT = me.chatT.filter(t => now - t < 10_000);

@@ -6,7 +6,7 @@ import { L } from '../game/layout.js';
 // 0 = night look, 1 = daylight; shared with materials, city lights and post so everything switches together
 export const dayU = { value: 0 };
 export const TIMES = {
-  day: { fog: '#b7cbe0', fogD: 0.0022, moon: '#fff1d6', moonI: 2.6, hemiSky: '#cfe2ff', hemiGround: '#6d6150', hemiI: 1.05, exp: 0.82, rain: 0, glow: [0.30, 0.10, 0.18], day: 1, envI: 0.9 },
+  day: { fog: '#b9cde2', fogD: 0.0012, moon: '#fff1d6', moonI: 2.6, hemiSky: '#cfe2ff', hemiGround: '#6d6150', hemiI: 1.05, exp: 0.82, rain: 0, glow: [0.30, 0.10, 0.18], day: 1, envI: 0.9 },
   storm: { fog: '#0a1220', fogD: 0.0105, moon: '#7d9cff', moonI: 0.25, hemiSky: '#2a3d66', hemiGround: '#08090c', hemiI: 0.32, exp: 1.0, rain: 1, glow: [0.30, 0.10, 0.18] },
   night: { fog: '#0c1526', fogD: 0.0075, moon: '#9fb4ff', moonI: 0.38, hemiSky: '#334a7a', hemiGround: '#0a0b10', hemiI: 0.4, exp: 1.05, rain: 0.35, glow: [0.26, 0.12, 0.22] },
   dusk: { fog: '#2a2236', fogD: 0.006, moon: '#ffb48a', moonI: 0.6, hemiSky: '#5a4a7a', hemiGround: '#120d10', hemiI: 0.55, exp: 0.95, rain: 0, glow: [0.45, 0.2, 0.25] },
@@ -14,7 +14,7 @@ export const TIMES = {
 
 export function createEnvironment({ scene, renderer, waterNormals, quality }) {
   const skyU = { uDay: dayU, uSunDir: { value: new THREE.Vector3(0.42, 0.78, 0.46).normalize() }, uFlash: { value: 0 }, uTime: { value: 0 }, uGlow: { value: new THREE.Color(0.3, 0.1, 0.18) }, uTop: { value: new THREE.Color(0.006, 0.01, 0.025) } };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `varying vec3 vP; uniform float uFlash, uTime, uDay; uniform vec3 uGlow, uTop, uSunDir;
@@ -35,7 +35,7 @@ export function createEnvironment({ scene, renderer, waterNormals, quality }) {
         c = mix(c, d, uDay);
         gl_FragColor = vec4(max(c,0.),1.); }`,
   }));
-  scene.add(sky);
+  sky.scale.setScalar(quality.far * 0.92); sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky); // follows the camera, always inside the far plane
   // neon reflection environment → PMREM, so wet surfaces have colour to reflect
   const envScene = new THREE.Scene(); envScene.background = new THREE.Color(0.012, 0.016, 0.03);
   const panel = (c, x, y, z, w, hh, k = 4) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); envScene.add(m); };
@@ -50,40 +50,85 @@ export function createEnvironment({ scene, renderer, waterNormals, quality }) {
   const dayEnv = pmrem.fromScene(dayScene, 0.04).texture;
   scene.environment = nightEnv; scene.environmentIntensity = 0.55; pmrem.dispose();
   const hemi = new THREE.HemisphereLight('#2a3d66', '#08090c', 0.32); scene.add(hemi);
-  const moon = new THREE.DirectionalLight('#7d9cff', 0.25); moon.castShadow = !quality.low;
-  moon.shadow.mapSize.set(1024, 1024);
+  const moon = new THREE.DirectionalLight('#7d9cff', 0.25); moon.castShadow = quality.shadow > 0;
+  moon.shadow.mapSize.set(quality.shadow || 512, quality.shadow || 512);
   const sc = moon.shadow.camera; sc.left = sc.bottom = -26; sc.right = sc.top = 26; sc.near = 1; sc.far = 200;
   moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.05;
   scene.add(moon); scene.add(moon.target);
   scene.fog = new THREE.FogExp2('#0a1220', 0.0105);
-  const water = new Water(new THREE.CircleGeometry(L.LAKE.r + 24, 64), {
-    textureWidth: quality.low ? 256 : 512, textureHeight: quality.low ? 256 : 512, waterNormals,
-    sunDirection: new THREE.Vector3(-0.3, 0.6, -0.4).normalize(), sunColor: 0x334466, waterColor: 0x02070b, distortionScale: 3.2, fog: true, alpha: 0.98,
-  });
+  // Water: the reflective Water.js (a second full scene render every frame) only on the High tier; everywhere else
+  // a single-pass shader: scrolling normals, fresnel to the sky/fog colour, sun glint, shoreline fade.
   waterNormals.wrapS = waterNormals.wrapT = THREE.RepeatWrapping;
-  water.rotation.x = -Math.PI / 2; water.position.set(L.LAKE.x, L.WATER, L.LAKE.z); water.material.uniforms.size.value = 4;
-  scene.add(water);
+  const simpleU = { tN: { value: waterNormals }, uTime: { value: 0 }, uDeep: { value: new THREE.Color(0x02070b) }, uSky: { value: new THREE.Color('#0a1220') }, uSun: { value: new THREE.Vector3(-0.3, 0.6, -0.4).normalize() }, uSunCol: { value: new THREE.Color(0x334466) } };
+  const simpleWaterMat = () => new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, simpleU]), fog: true, transparent: true, depthWrite: false,
+    vertexShader: `#include <fog_pars_vertex>
+      varying vec3 vW;
+      void main(){
+        vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; vec4 mvPosition = viewMatrix*w; gl_Position = projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `#include <fog_pars_fragment>
+      uniform sampler2D tN; uniform float uTime; uniform vec3 uDeep, uSky, uSun, uSunCol; varying vec3 vW;
+      void main(){
+        vec2 uv = vW.xz*.035; vec3 n1 = texture2D(tN, uv + vec2(uTime*.02, uTime*.013)).xzy*2.-1.; vec3 n2 = texture2D(tN, uv*1.9 - vec2(uTime*.017, -uTime*.022)).xzy*2.-1.;
+        vec3 n = normalize(vec3((n1.x+n2.x)*.5, 3.2, (n1.z+n2.z)*.5));
+        vec3 v = normalize(cameraPosition - vW); float fr = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
+        vec3 r = reflect(-v, n); float sp = pow(max(dot(r, normalize(uSun)), 0.), 180.);
+        vec3 col = mix(uDeep, uSky*1.05, fr) + uSunCol*sp*2.2;
+        gl_FragColor = vec4(col, .92);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }` });
+  const syncWater = m => { if (m.uniforms.uDeep) for (const k of ['tN', 'uTime', 'uDeep', 'uSky', 'uSun', 'uSunCol']) m.uniforms[k] = simpleU[k]; return m; };
+  let water;
+  const skipList = [];
+  if (quality.water === 'reflect') {
+    water = new Water(new THREE.CircleGeometry(L.LAKE.r + 24, 64), { textureWidth: 512, textureHeight: 512, waterNormals,
+      sunDirection: new THREE.Vector3(-0.3, 0.6, -0.4).normalize(), sunColor: 0x334466, waterColor: 0x02070b, distortionScale: 3.2, fog: true, alpha: 0.98 });
+    water.material.uniforms.size.value = 4;
+    // cheaper mirror pass: skip foliage / grass / rain and never re-render the shadow map for the reflection
+    const orig = water.onBeforeRender; let reflF = 0;
+    water.onBeforeRender = function (r, sc, cam, ...rest) {
+      if (reflF++ % 3) return;                                          // refresh the reflection every 3rd frame (texture is kept)
+      const was = skipList.map(o => o.visible); skipList.forEach(o => { o.visible = false; });
+      const au = r.shadowMap.autoUpdate, nu = r.shadowMap.needsUpdate; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false;
+      orig.call(this, r, sc, cam, ...rest);
+      r.shadowMap.autoUpdate = au; r.shadowMap.needsUpdate = nu; skipList.forEach((o, i) => { o.visible = was[i]; });
+    };
+  } else water = new THREE.Mesh(new THREE.CircleGeometry(L.LAKE.r + 24, 48), syncWater(simpleWaterMat()));
+  water.rotation.x = -Math.PI / 2; water.position.set(L.LAKE.x, L.WATER, L.LAKE.z); scene.add(water);
+  // the sea beyond the south-east coast
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, 1, 1), syncWater(simpleWaterMat()));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(L.SEA_LINE / 2 + 1100 / Math.SQRT2 * Math.SQRT1_2 * 0 + 900, 0, L.SEA_LINE / 2 + 900); sea.rotation.z = Math.PI / 4; scene.add(sea);
   const moonDir = new THREE.Vector3(-0.35, 0.8, -0.45).normalize(), sunDir = new THREE.Vector3(0.42, 0.78, 0.46).normalize();
+  const snapQ = new THREE.Quaternion(), snapI = new THREE.Quaternion(), snapV = new THREE.Vector3();
   let cur = 'storm', fogBase = new THREE.Color('#0a1220'), fogD = 0.0105;
   function setTime(name) {
     const t = TIMES[name] || TIMES.storm; cur = TIMES[name] ? name : 'storm';
     moon.color.set(t.moon); moon.intensity = t.moonI; hemi.color.set(t.hemiSky); hemi.groundColor.set(t.hemiGround);
     fogBase.set(t.fog); fogD = t.fogD; renderer.toneMappingExposure = t.exp; skyU.uGlow.value.setRGB(...t.glow);
     dayTarget = t.day ? 1 : 0; scene.environment = t.day ? dayEnv : nightEnv; scene.environmentIntensity = t.envI || 0.55;
-    water.material.uniforms.sunColor.value.set(t.day ? 0xfff2d8 : 0x334466); water.material.uniforms.waterColor.value.set(t.day ? 0x1d5470 : 0x02070b);
-    water.material.uniforms.sunDirection.value.copy(t.day ? skyU.uSunDir.value : new THREE.Vector3(-0.3, 0.6, -0.4).normalize());
+    const sunD = t.day ? skyU.uSunDir.value : new THREE.Vector3(-0.3, 0.6, -0.4).normalize();
+    if (water.material.uniforms.waterColor) { water.material.uniforms.sunColor.value.set(t.day ? 0xfff2d8 : 0x334466); water.material.uniforms.waterColor.value.set(t.day ? 0x1d5470 : 0x02070b); water.material.uniforms.sunDirection.value.copy(sunD); }
+    simpleU.uDeep.value.set(t.day ? 0x1b4f6e : 0x02070b); simpleU.uSky.value.set(t.day ? '#a9c8e6' : t.fog); simpleU.uSunCol.value.set(t.day ? 0xfff2d8 : 0x334466); simpleU.uSun.value.copy(sunD);
   }
   let dayTarget = 0;
   setTime('storm');
   const flashCol = new THREE.Color('#5a6f9a');
   function update(t, dt, focus, lightning = 0, rain = 1) {
     dayU.value += (dayTarget - dayU.value) * Math.min(1, dt * 3);
-    moon.position.copy(focus).addScaledVector(dayTarget ? sunDir : moonDir, 100); moon.target.position.copy(focus); moon.target.updateMatrixWorld();
-    water.material.uniforms.time.value = t * 0.5;
+    // smart shadows: the shadow box follows the player but snaps to whole shadow-map texels, so edges never shimmer
+    const dir = dayTarget ? sunDir : moonDir, sc = moon.shadow.camera, texel = (sc.right - sc.left) / moon.shadow.mapSize.x;
+    snapQ.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); snapI.copy(snapQ).invert();
+    snapV.copy(focus).applyQuaternion(snapI); snapV.x = Math.round(snapV.x / texel) * texel; snapV.y = Math.round(snapV.y / texel) * texel; snapV.applyQuaternion(snapQ);
+    moon.position.copy(snapV).addScaledVector(dir, 100); moon.target.position.copy(snapV); moon.target.updateMatrixWorld();
+    if (water.material.uniforms.time) water.material.uniforms.time.value = t * 0.5; simpleU.uTime.value = t;
+    sky.position.copy(focus);
     skyU.uTime.value = t; skyU.uFlash.value = lightning;
     hemi.intensity = (TIMES[cur]).hemiI + lightning * 3 * (1 - dayU.value);
     scene.fog.color.copy(fogBase).lerp(flashCol, lightning * 0.6);
-    scene.fog.density = fogD * (0.75 + rain * 0.35);
+    scene.fog.density = Math.max(fogD * quality.fog * (0.75 + rain * 0.35), 2.4 / quality.far); // fog always closes before the far plane
   }
-  return { sky, moon, hemi, water, setTime, update, get time() { return cur; }, get preset() { return TIMES[cur]; } };
+  return { sky, moon, hemi, water, sea, skipReflection(...o) { skipList.push(...o.filter(Boolean)); }, setTime, update, get time() { return cur; }, get preset() { return TIMES[cur]; } };
 }

@@ -1,7 +1,7 @@
 // Procedural ambience: wind, birdsong, lake water, footsteps (grass / stone), UI. Optional music: set MUSIC_URL to an mp3 shipped in assets/audio/.
 const MUSIC_URL = null; // no music file ships with the game; the soundscape is procedural
 export function createAudio() {
-  let ctx = null, master, windG, waterG, rainG, cityG, buzz, muted = false, vol = 0.8, music = null, birdT = 2, carT = 3;
+  let eng = null, ctx = null, master, windG, waterG, rainG, cityG, buzz, muted = false, vol = 0.8, music = null, birdT = 2, carT = 3;
   const noise = (sec) => { const b = ctx.createBuffer(1, ctx.sampleRate * sec, ctx.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + 0.02 * w) / 1.02; d[i] = w * 0.4 + l * 3; } return b; };
   function loop(buf, type, f, q, gain) {
     const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
@@ -53,6 +53,15 @@ export function createAudio() {
     land() { burst(0.2, 900, 200, 0.18); },
     blip(f = 880) { if (!ctx || muted) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.08); g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.connect(g).connect(master); o.start(t); o.stop(t + 0.2); },
     warp() { burst(0.5, 300, 4000, 0.15, 'bandpass'); },
+    // car engine: two detuned saws through a low-pass, pitch and brightness follow speed + throttle
+    engine(speed, throttle, on) {
+      if (!ctx) return;
+      if (!eng && on) { const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o1.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 9; f.type = 'lowpass'; f.Q.value = 2; g.gain.value = 0; o1.connect(f); o2.connect(f); f.connect(g).connect(master); o1.start(); o2.start(); eng = { o1, o2, f, g }; }
+      if (!eng) return;
+      const gear = speed % 10 / 10, rpm = 38 + gear * 55 + Math.min(speed, 40) * 1.2 + throttle * 12, t = ctx.currentTime;
+      eng.o1.frequency.setTargetAtTime(rpm, t, 0.06); eng.o2.frequency.setTargetAtTime(rpm * 0.5, t, 0.06); eng.f.frequency.setTargetAtTime(300 + throttle * 900 + speed * 15, t, 0.08);
+      eng.g.gain.setTargetAtTime(on && !muted ? 0.05 + throttle * 0.06 : 0, t, 0.12);
+    },
     setVolume(v) { vol = v; if (master && !muted) master.gain.setTargetAtTime(v, ctx.currentTime, 0.05); if (music) music.volume = 0.35 * v; },
     toggle() { muted = !muted; if (music) music.muted = muted; if (master) master.gain.setTargetAtTime(muted ? 0 : vol, ctx.currentTime, 0.05); return muted; },
   };

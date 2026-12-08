@@ -196,3 +196,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #title h1{font-size:clamp(40px,6.4vw,92px);margin:6px 0 8px}
 .t-sub{margin-bottom:16px}
 #lobby{align-items:start}
+
+/* ── v13: speedometer, driving, phones in full screen ── */
+#speedo{position:fixed;z-index:20;right:18px;bottom:calc(84px + var(--sb));padding:10px 16px;border-radius:14px;background:rgba(6,9,14,.72);border:1px solid var(--line);font:800 28px/1 var(--disp);color:#fff;letter-spacing:-.01em;min-width:132px;text-align:center}
+#speedo[hidden]{display:none}
+body.driving #mob-btns{display:none!important}
+html,body{height:100dvh}
+:fullscreen #c,:fullscreen body{background:#000}
+@media (pointer:coarse){
+  .hud-top{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  #stick{left:max(18px,env(safe-area-inset-left))}
+  #mob-btns{right:max(18px,env(safe-area-inset-right))}
+}
+@media (max-width:760px){
+  #levelbar{display:none}
+  .hud-btns button{padding:6px 8px;font-size:11px}
+  #btn-tour,#btn-sound{display:none}
+  #speedo{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px));right:12px;font-size:22px;min-width:110px}
+}
+@media (max-height:480px) and (orientation:landscape){
+  .hud-bl .keys,#obj{display:none}
+  #progress{font-size:11px}
+}
+/* landscape phones (short screens): keep the top bar on one line and out of the way */
+@media (max-height:500px){
+  #levelbar{display:none}
+  .hud-top{padding:8px 12px;gap:8px}.brand{font-size:14px}
+  .hud-btns{margin-left:auto}.hud-btns button{padding:5px 9px;font-size:11px}
+  #btn-tour,#btn-sound{display:none}
+  .hud-bl #loc{font-size:13px}
+  #speedo{bottom:auto;top:calc(48px + env(safe-area-inset-top,0px));right:12px;font-size:20px;min-width:100px;padding:7px 12px}
+  #prompt{bottom:calc(96px + var(--sb, 0px))}
+}

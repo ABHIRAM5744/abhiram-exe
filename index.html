@@ -8,6 +8,11 @@
 <meta name="description" content="Siva Abhiram Veera's portfolio as a 3D game: explore a rainy neon city where every building is a project." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2305070d%22/%3E%3Ctext x=%2232%22 y=%2244%22 font-size=%2234%22 text-anchor=%22middle%22 fill=%22%2327e1ff%22 font-family=%22Arial%22 font-weight=%22bold%22%3EA%3C/text%3E%3C/svg%3E" />
 <meta name="theme-color" content="#05070d" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -70,12 +75,14 @@
       <button id="btn-gh">Repos</button>
       <button id="btn-inv">Profile</button>
       <button id="btn-sound">Sound on</button>
+      <button id="btn-full" aria-label="Full screen" title="Full screen">⛶</button>
       <button id="btn-pause" aria-label="Pause">❚❚</button>
     </div>
   </div>
   <div class="hud-bl"><div id="loc"></div><div class="keys desk">WASD move · Shift run · Space jump · E interact</div></div>
   <div class="hud-br"><div id="obj"></div><div id="progress"></div></div>
   <div id="online" hidden></div>
+  <div id="speedo" hidden></div>
   <div id="prompt" class="hidden"></div>
 </div>
 <div id="toast" class="hidden"></div>
@@ -135,6 +142,7 @@
   <button class="x" data-close aria-label="Close">✕</button>
   <div class="c-level">World map</div>
   <h2>Tap a marker to travel</h2>
+  <div class="seg" id="map-seg"><button data-m="world" class="on">World</button><button data-m="city">Neon City</button></div>
   <canvas id="map-c"></canvas>
 </section>
 

@@ -91,6 +91,11 @@ export function createMaterialLibrary(quality, wetness) {
     SOIL: new THREE.MeshStandardMaterial({ color: '#1a130d', roughness: 1 }),
     WIN: windowMaterial(),
   };
+  // open-world town materials (names match blender/scripts/build_town_assets.py)
+  const town = { WOOD: ['#8a6440', 0.8, metalTex], WOOD_RED: ['#8c1d14', 0.75, concTex], WOOD_DARK: ['#3a2716', 0.85, metalTex], ROOF: ['#8c3a22', 0.7, concTex],
+    ROOF_METAL: ['#4a5056', 0.45, metalTex], WHITEWASH: ['#e6e1d4', 0.85, concTex], STONE: ['#8c877e', 0.92, concTex], HAY: ['#c9a44c', 0.95, concTex],
+    PAINT_WHITE: ['#eeeeea', 0.5, concTex], PAINT_RED: ['#b8160f', 0.5, concTex], PAINT_BLUE: ['#3a6aa6', 0.6, concTex], PAINT_YELLOW: ['#e0b448', 0.6, concTex], PAINT_GREEN: ['#2d7a33', 0.45, concTex] };
+  for (const [k, [c, r, t]] of Object.entries(town)) L[k] = wetify(triplanar(new THREE.MeshStandardMaterial({ map: t, color: c, roughness: r }), 0.5, wet));
   const EMIT = { EMIT_WARM: '#ffb066', EMIT_CYAN: '#27e1ff', EMIT_MAGENTA: '#ff2bd6', EMIT_RED: '#ff2020', EMIT_AMBER: '#ffaa10', EMIT_GREEN: '#39ff88', EMIT_WHITE: '#eef4ff', EMIT_PURPLE: '#9a5bff' };
   for (const [k, c] of Object.entries(EMIT)) L[k] = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k === 'EMIT_WHITE' ? 3 : 2.6) });
   L.SCREEN = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.3) }); // map assigned per use (ads/terminals)
@@ -134,20 +139,27 @@ function windowMaterial() {
 export const winTime = { value: 0 };
 
 // Turn a loaded Blender GLB into InstancedMeshes (one per primitive) sharing library materials
-export function instanceAsset(gltf, placements, lib, scene, { shadow = false, screenMap = null } = {}) {
+// Instanced placement of a Blender asset: one InstancedMesh per material, optionally split into spatial cells
+// (chunk metres) so whole cells are frustum-culled. Unknown material names fall back to CONCRETE.
+export function instanceAsset(gltf, placements, lib, scene, { shadow = false, screenMap = null, chunk = 0 } = {}) {
   const meshes = [];
+  if (!placements.length) return meshes;
+  const groups = new Map();
+  for (const p of placements) { const k = chunk ? Math.floor(p.pos.x / chunk) + ',' + Math.floor(p.pos.z / chunk) : '0'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   gltf.scene.updateMatrixWorld(true);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
   gltf.scene.traverse(o => {
     if (!o.isMesh) return;
     const name = (o.material.name || '').toUpperCase();
     let mat = lib[name] || lib.CONCRETE;
     if (name === 'SCREEN' && screenMap) { mat = mat.clone(); mat.map = screenMap; }
-    const im = new THREE.InstancedMesh(o.geometry, mat, placements.length);
-    const m4 = new THREE.Matrix4();
-    placements.forEach((p, i) => { m4.compose(p.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.ry || 0, 0)), new THREE.Vector3().setScalar(p.s || 1)).multiply(o.matrixWorld); im.setMatrixAt(i, m4); });
-    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
-    im.castShadow = shadow && !name.startsWith('EMIT'); im.receiveShadow = !name.startsWith('EMIT');
-    scene.add(im); meshes.push(im);
+    for (const list of groups.values()) {
+      const im = new THREE.InstancedMesh(o.geometry, mat, list.length);
+      list.forEach((p, i) => { m4.compose(p.pos, q.setFromEuler(e.set(0, p.ry || 0, 0)), sc.setScalar(p.s || 1)).multiply(o.matrixWorld); im.setMatrixAt(i, m4); });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+      im.castShadow = shadow && !name.startsWith('EMIT'); im.receiveShadow = !name.startsWith('EMIT');
+      scene.add(im); meshes.push(im);
+    }
   });
   return meshes;
 }

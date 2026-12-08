@@ -21,7 +21,7 @@ export function createWeather(scene, quality, fieldTex, physics) {
     uRoof: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) }, uRoofY: { value: new Array(16).fill(-1e5) } };
 
   // ── streaks ──
-  const N = quality.low ? 2600 : 7000;
+  const N = quality.rain;
   const seeds = new Float32Array(N * 2 * 4), ends = new Float32Array(N * 2);
   for (let i = 0; i < N; i++) { const s = [Math.random(), Math.random(), Math.random(), Math.random()]; for (let k = 0; k < 2; k++) { seeds.set(s, (i * 2 + k) * 4); ends[i * 2 + k] = k; } }
   const rg = new THREE.BufferGeometry();
@@ -44,7 +44,7 @@ export function createWeather(scene, quality, fieldTex, physics) {
   rain.frustumCulled = false; scene.add(rain);
 
   // ── ripple rings ──
-  const RN = quality.low ? 300 : 800;
+  const RN = Math.round(quality.rain / 9);
   const rip = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U,
     vertexShader: HASH + `uniform float uTime, uRain; uniform vec3 uCam; varying vec2 vUv; varying float vP; varying float vOn;
@@ -61,7 +61,7 @@ export function createWeather(scene, quality, fieldTex, physics) {
   rip.frustumCulled = false; scene.add(rip);
 
   // ── crown splashes ──
-  const SN = quality.low ? 240 : 600;
+  const SN = Math.round(quality.rain / 12);
   const sg = new THREE.BufferGeometry(); const ids = new Float32Array(SN); for (let i = 0; i < SN; i++) ids[i] = i;
   sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SN * 3), 3)); sg.setAttribute('aId', new THREE.BufferAttribute(ids, 1));
   const splash = new THREE.Points(sg, new THREE.ShaderMaterial({

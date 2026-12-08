@@ -5,7 +5,7 @@ import { makeNoise, smooth } from './noise.js';
 import { L, CITY_R } from '../game/layout.js';
 
 export function createGrass(fieldTex, quality, sun) {
-  const R = quality.low ? 18 : 28, COUNT = quality.low ? 30000 : 110000;
+  const R = quality.mid ? 22 : 28, COUNT = Math.max(1, quality.grass);
   // one blade: 4 segments, tapered
   const segs = 4, pos = [], idx = [];
   for (let s = 0; s <= segs; s++) { const t = s / segs, w = 0.04 * (1 - t * 0.9); pos.push(-w, t, 0, w, t, 0); }
@@ -71,7 +71,7 @@ export function createGrass(fieldTex, quality, sun) {
       }`,
   });
   const mesh = new THREE.Mesh(blade, mat); mesh.frustumCulled = false;
-  return { mesh, U, update(t, cam, player) { mesh.visible = Math.hypot(player.x, player.z) > CITY_R - R - 6; U.uTime.value = t; U.uCam.value.copy(player); U.uPlayer.value.copy(player); } };
+  return { mesh, U, update(t, cam, player) { mesh.visible = quality.grass > 0 && Math.hypot(player.x, player.z) > CITY_R - R - 6; U.uTime.value = t; U.uCam.value.copy(player); U.uPlayer.value.copy(player); } };
 }
 
 // ── trees ──
@@ -126,49 +126,90 @@ export function createForest(field, quality, scene) {
     const g = lumpy(new THREE.IcosahedronGeometry(r, 2), makeNoise(k + 3), 0.22, 1.4); g.translate(x, y, z); clumps.push(g);
   });
   const canopy = mergeGeometries(clumps);
+  // mid LOD canopy: same clumps at detail 1 (~4x fewer triangles)
+  const canopyMid = mergeGeometries([[0, 6.2, 0, 2.3], [1.4, 5.4, 0.3, 1.7], [-1.3, 5.6, -0.4, 1.8], [0.3, 5.2, 1.4, 1.6], [-0.2, 5.3, -1.4, 1.6], [0.6, 7.3, -0.3, 1.5], [-0.8, 6.9, 0.7, 1.4]].map(([x, y, z, r], k) => { const g = lumpy(new THREE.IcosahedronGeometry(r, 1), makeNoise(k + 3), 0.22, 1.4); g.translate(x, y, z); return g; }));
   // pine: trunk + 6 stacked drooping cones
   const ptrunk = new THREE.CylinderGeometry(0.12, 0.26, 9, 7); ptrunk.translate(0, 4.5, 0);
   const cones = [];
   for (let k = 0; k < 6; k++) { const r = 2.4 - k * 0.34, y = 2.6 + k * 1.35; const g = lumpy(new THREE.ConeGeometry(r, 2.6, 12, 3, true), makeNoise(40 + k), 0.12, 1.8); g.translate(0, y, 0); cones.push(g); }
   const pine = mergeGeometries(cones);
+  const pineMid = mergeGeometries([0, 1, 2, 3, 4, 5].map(k => { const g = new THREE.ConeGeometry(2.4 - k * 0.34, 2.6, 7, 1, true); g.translate(0, 2.6 + k * 1.35, 0); return g; }));
 
-  // scatter
-  const spots = { broad: [], pine: [] }, colliders = [];
-  const tries = quality.low ? 5000 : 9000, n = new THREE.Vector3();
-  for (let i = 0; i < tries; i++) {
-    const x = (nz.rand() - 0.5) * L.SIZE * 0.92, z = (nz.rand() - 0.5) * L.SIZE * 0.92, r = Math.hypot(x, z);
-    const h = field.height(x, z); field.normal(x, z, n);
-    if (h < 1.2 || n.y < 0.8 || field.path(x, z) > 0.05) continue;
-    const forest = nz.fbm(x * 0.012, z * 0.012, 3);
-    const inPark = r < 74;
+  // far-LOD trees: ~30 triangles each, vertex-coloured, no wind
+  const tint = (g, c) => { const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const nonIdx = g => g.index ? g.toNonIndexed() : g;
+  const farBroad = mergeGeometries([tint(nonIdx(new THREE.CylinderGeometry(0.2, 0.3, 5, 5).translate(0, 2.5, 0)), '#3b2a1c'), tint(nonIdx(new THREE.IcosahedronGeometry(2.9, 0).scale(1, 0.85, 1).translate(0, 6.1, 0)), '#3d5a22')]);
+  const farPine = mergeGeometries([tint(nonIdx(new THREE.CylinderGeometry(0.15, 0.25, 4, 5).translate(0, 2, 0)), '#3b2a1c'), tint(nonIdx(new THREE.ConeGeometry(2.5, 8.5, 7).translate(0, 6.2, 0)), '#33472b')]);
+  const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
+
+  // scatter across the whole world (not on roads, fields, towns, the sea, the city or the arena)
+  const spots = [], colliders = [], n = new THREE.Vector3(), HALFW = L.SIZE / 2 - 30;
+  const away = (x, z, R, pad) => Math.hypot(x - R.x, z - R.z) > R.r + pad;
+  for (let i = 0; i < quality.trees * 6 && spots.length < quality.trees; i++) {
+    const x = (nz.rand() * 2 - 1) * HALFW, z = (nz.rand() * 2 - 1) * HALFW, r = Math.hypot(x, z);
     if (r < CITY_R + 10) continue;
-    else if (forest < -0.05 && nz.rand() > 0.08) continue;
-    if (Math.hypot(x - L.LOOK.x, z - L.LOOK.z) < L.LOOK.r + 4) continue;
-    if (Math.hypot(x - L.ARENA.x, z - L.ARENA.z) < L.ARENA.r + 16 || (Math.abs(x - L.ARENA.x) < 16 && z > CITY_R && z < L.ARENA.z)) continue;
-    if (spots.broad.length + spots.pine.length > (quality.low ? 380 : 900)) break;
-    const type = h > 22 || (forest > 0.35 && nz.rand() < 0.7) ? 'pine' : 'broad';
+    const h = field.height(x, z); field.normal(x, z, n);
+    if (h < 1.5 || h > 210 || n.y < 0.78 || field.path(x, z) > 0.03) continue;
+    const [farm, town] = field.zone(x, z); if (farm > 0.05 || town > 0.05) continue;
+    if (!away(x, z, L.LOOK, 4) || !away(x, z, L.ARENA, 16) || !away(x, z, L.VILLAGE, -30) || !away(x, z, L.HARBOUR, -20)) continue;
+    if (Math.abs(x - L.ARENA.x) < 16 && z > CITY_R && z < L.ARENA.z) continue;
+    const forest = nz.fbm(x * 0.006, z * 0.006, 3);
+    if (forest < -0.08 && nz.rand() > 0.12) continue;                          // clearings and meadows
+    const pine = h > 40 || (forest > 0.3 && nz.rand() < 0.7);
     const s = 0.75 + nz.rand() * 0.6;
-    spots[type].push({ x, y: h - 0.15, z, s, ry: nz.rand() * 6.3, tint: nz.rand() });
+    spots.push({ x, y: h - 0.15, z, s, ry: nz.rand() * 6.3, tint: nz.rand(), pine });
     colliders.push({ x, z, r: 0.45 * s });
   }
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
-  function inst(geo, mat, list, tint, shadow = true) {
+  // chunked instancing: one near set (full detail, shadows) and one far set (low detail) per 256 m cell
+  const CH = 256, cells = new Map();
+  for (const p of spots) { const k = Math.floor((p.x + L.SIZE / 2) / CH) + ',' + Math.floor((p.z + L.SIZE / 2) / CH); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  function inst(geo, mat, list, tintH, shadow) {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((p, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.ry); m4.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, p.s, p.s)); im.setMatrixAt(i, m4); if (tint) im.setColorAt(i, col.setHSL(tint[0] + p.tint * tint[1], tint[2], tint[3] + p.tint * 0.08)); });
-    im.castShadow = shadow; im.receiveShadow = true; scene.add(im); return im;
+    list.forEach((p, i) => { q.setFromAxisAngle(up, p.ry); m4.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, p.s, p.s)); im.setMatrixAt(i, m4); if (tintH) im.setColorAt(i, col.setHSL(tintH[0] + p.tint * tintH[1], tintH[2], tintH[3] + p.tint * 0.08)); });
+    im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); return im;
   }
-  inst(trunkGeo, bark, spots.broad, null, false); inst(canopy, leafMat, spots.broad, [0.2, 0.08, 0.45, 0.42], false);
-  inst(ptrunk, bark, spots.pine, null, false); inst(pine, pineMat, spots.pine, [0.3, 0.05, 0.35, 0.33], false);
+  const chunks = [];
+  const sh = quality.shadow > 0;
+  for (const list of cells.values()) {
+    const broad = list.filter(p => !p.pine), pines = list.filter(p => p.pine);
+    const cx = list.reduce((a, p) => a + p.x, 0) / list.length, cz = list.reduce((a, p) => a + p.z, 0) / list.length;
+    const near = [], mid = [], far = [];
+    if (broad.length) {
+      if (!quality.low) near.push(inst(trunkGeo, bark, broad, null, sh), inst(canopy, leafMat, broad, [0.2, 0.08, 0.45, 0.42], sh));
+      mid.push(inst(trunkGeo, bark, broad, null, false), inst(canopyMid, leafMat, broad, [0.2, 0.08, 0.45, 0.42], false));
+      far.push(inst(farBroad, farMat, broad, null, false));
+    }
+    if (pines.length) {
+      if (!quality.low) near.push(inst(ptrunk, bark, pines, null, sh), inst(pine, pineMat, pines, [0.3, 0.05, 0.35, 0.33], sh));
+      mid.push(inst(ptrunk, bark, pines, null, false), inst(pineMid, pineMat, pines, [0.3, 0.05, 0.35, 0.33], false));
+      far.push(inst(farPine, farMat, pines, null, false));
+    }
+    [...near, ...mid, ...far].forEach(m => { m.visible = false; });
+    chunks.push({ cx, cz, near, mid, far, lvl: -1 });
+  }
+  // 3-level LOD per 256 m cell: full detail + shadows close by, light mid detail, ~30-triangle far trees
+  const NEAR0 = quality.low ? 0 : quality.mid ? 150 : 210;
+  const NEAR = quality.low ? 170 : quality.mid ? 280 : 400;
+  function lod(cam) {
+    for (const c of chunks) {
+      const d = Math.hypot(c.cx - cam.x, c.cz - cam.z), lvl = d < NEAR0 && c.near.length ? 0 : d < NEAR ? 1 : 2;
+      if (lvl === c.lvl) continue; c.lvl = lvl;
+      c.near.forEach(m => { m.visible = lvl === 0; }); c.mid.forEach(m => { m.visible = lvl === 1; }); c.far.forEach(m => { m.visible = lvl === 2; });
+    }
+  }
 
   // rocks
   const rockMat = new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 });
-  const rockGeo = lumpy(new THREE.IcosahedronGeometry(1, 3), makeNoise(9), 0.35, 0.9); rockGeo.scale(1, 0.6, 1);
+  const rockGeo = lumpy(new THREE.IcosahedronGeometry(1, 2), makeNoise(9), 0.35, 0.9); rockGeo.scale(1, 0.6, 1);
   const rocks = [];
-  for (let i = 0; i < (quality.low ? 120 : 260); i++) {
-    const x = (nz.rand() - 0.5) * L.SIZE * 0.9, z = (nz.rand() - 0.5) * L.SIZE * 0.9; if (Math.hypot(x, z) < CITY_R + 8 || field.path(x, z) > 0.05 || Math.hypot(x - L.ARENA.x, z - L.ARENA.z) < L.ARENA.r + 12) continue;
-    const h = field.height(x, z); const s = 0.4 + Math.pow(nz.rand(), 3) * 3.5; rocks.push({ x, y: h - s * 0.25, z, s, ry: nz.rand() * 6.3, tint: nz.rand() });
+  for (let i = 0; i < (quality.low ? 150 : 420); i++) {
+    const x = (nz.rand() * 2 - 1) * HALFW, z = (nz.rand() * 2 - 1) * HALFW; if (Math.hypot(x, z) < CITY_R + 8 || field.path(x, z) > 0.05 || !away(x, z, L.ARENA, 12)) continue;
+    const [farm, town] = field.zone(x, z); if (farm > 0.1 || town > 0.1) continue;
+    const h = field.height(x, z); if (h < 0.5) continue;
+    const s = 0.4 + Math.pow(nz.rand(), 3) * 3.5; rocks.push({ x, y: h - s * 0.25, z, s, ry: nz.rand() * 6.3, tint: nz.rand() });
     if (s > 1) colliders.push({ x, z, r: s * 0.9 });
   }
   inst(rockGeo, rockMat, rocks, [0.08, 0.04, 0.06, 0.45], false);
-  return { colliders, update(t) { windU.uTime.value = t; } };
+  return { colliders, update(t, cam) { windU.uTime.value = t; if (cam) lod(cam); }, chunks };
 }

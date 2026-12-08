@@ -1,0 +1,14 @@
+{
+  "name": "ABHIRAM.EXE",
+  "short_name": "ABHIRAM.EXE",
+  "description": "A playable 3D open-world portfolio: neon city, farms, mountains, harbour, cars and multiplayer.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
