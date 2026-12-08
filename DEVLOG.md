@@ -81,3 +81,28 @@ Profiled with `tools/gpu-test/profile.mjs`: in the city, CPU was 3.5 ms/frame, b
 - Auto quality is now continuous: every 3 s it drops a step below 50 fps and climbs back after two windows above 58. Steps: resolution 85% → shadows every 2nd frame → 70% → 60% with shadows every 3rd frame. It never needed to step down in these runs. `?noadapt` turns it off for profiling.
 - Rain streaks, crown splashes, ripples and footstep splashes are masked under the 13 pavilion roofs (oriented rectangles passed to the rain shaders).
 - Live sweep (`all_locations.mjs`): 13/13 cards open. All links are 200, except LinkedIn (999, bot block) and one CipherPulse timeout during a Render cold start; it answered 200 in 0.7 s right after.
+
+## v12: 2026-12-08 (GitHub: ABHIRAM5744/abhiram-exe)
+
+New: sunny day mode (sky, sun, day reflections, dry streets, lights and bloom dimmed); playgrounds (Neon Plaza,
+Mountain Overlook with a timber deck, Harbour Beach, Neon Arena with a kickable ball and scoreboard); 6 characters
+with a picker on the title screen and in the World panel; multiplayer (accounts, live players with name tags,
+chat, reconnect) on a Node + ws + Postgres server with a Render Blueprint.
+
+Fixes:
+- Project signs redrawn at 2048 px with auto-fit names, kept below the bloom threshold so they stay sharp.
+- Black-screen glitch: Direct3D's shader compiler strips isnan()/isinf() (warning X3577), so invalid pixels could
+  reach the bloom pass and spread as black blocks. The guard now tests the raw float bits, which can't be stripped.
+- WebGL context loss now shows a message and reloads.
+- Fast travel flashes cyan instead of darkening.
+- The missing optional theme.mp3 is no longer requested.
+
+Tests (RTX 5060 Laptop, plugged in, real Chrome D3D11, local Render-equivalent server):
+- server/selftest.js: 23/23, both with the in-memory store and with real Postgres (PGlite socket server).
+- mp_test.mjs (two browsers): 12/12. Players see each other (position error 0.01 m), chat arrives both ways,
+  injected HTML stays text, character switches sync, leave/rejoin work, a saved session resumes, no page errors.
+- features.mjs: day/night, 4 playgrounds, 6 characters: 61 fps everywhere, no errors.
+- gpu_test.mjs: 1920×1080 61/61, 1366×768 61/61, 390×844 61/61, 430×932 55/55 (start/city fps); card, 26 repos,
+  profile and 4 links OK at every size.
+- all_locations.mjs: 13/13 cards open, 0 404s, 0 errors.
+- blackframes.mjs (v11, 6,162 frames): 0 black frames on this GPU.
