@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.env
+.env.*
+shots*/
+.DS_Store
+src/engine/ascii.js

@@ -1,0 +1,83 @@
+# ABHIRAM.EXE — NEON DISTRICT
+Not just a portfolio. A world you can explore.
+
+A browser-native third-person cyberpunk game that is also Siva Abhiram Veera's portfolio: a rain-soaked neon city at night with wet reflective streets, traffic, 13 themed tech buildings (one per project), a GitHub explorer, missions, map fast-travel and a rooftop observatory with the identity terminal.
+
+## Run locally
+Static files, no build step. In this folder: `python -m http.server 8765` then open http://localhost:8765. (Double-clicking index.html will not work: browsers block JS modules on file://.)
+Edit text, projects and links in `src/game/data.js`.
+
+## Controls
+Desktop: WASD move · Shift run · Space jump · E interact · drag / wheel camera · Tab GitHub explorer · M map (click to fast-travel) · T auto tour · Esc pause/settings.
+Phone: left stick · drag to look · Jump / Run / Enter buttons · top bar for tour, map, repos, profile, sound, pause.
+
+## Blender pipeline (real, run on this PC)
+Blender 5.2.2 is driven headless from Python:
+```
+"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python blender\scripts\build_city_assets.py -- C:\Users\abhir\Downloads\newgame
+"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python blender\scripts\build_character_gear.py -- C:\Users\abhir\Downloads\newgame
+```
+- Editable sources: `blender/source/neon_district_assets.blend` (27 assets), `blender/source/explorer_gear.blend` (3 gear pieces).
+- Exports: `assets/models/city/*.glb` (27 files, 1.2 MB total, 20–2,400 faces each) and `assets/models/character/*.glb`.
+- Review render: `blender/exports/asset_sheet.png` (rendered by `blender/scripts/render_contact_sheet.py`).
+- Assets: 3 skyscrapers (finned, crowned, block), apartment block with balconies + fire escape, 2 tech labs, storefront, streetlight, traffic signal, electrical box, jersey barrier, bench, trash bin, manhole, drain, street sign, billboard, server rack, holo kiosk, monitor, workstation, security camera, control panel, 2 planter trees, planter bush, car; backpack, visor, utility belt.
+- Material names are a contract with the game (`src/engine/materials.js`): FACADE, CONCRETE, METAL_DARK, METAL_PAINT, RUST, GLASS, WIN, EMIT_*, SCREEN… The game replaces them with world-space (triplanar) PBR materials with grime, panel seams, rain streaks, rust and a shared wetness value, so texel density is consistent and textures never stretch. Windows (WIN) are lit per floor/bay in the shader (warm, blue, teal, occasional flicker).
+- The Blender MCP add-on on this PC is outdated (protocol mismatch), so the scripts run Blender directly instead. To update the add-on: `uvx mcp-for-blender install-addon`, then re-enable it in Blender Preferences.
+
+## Character
+Mixamo "X Bot" rig (from the three.js examples) with its native idle / walk / run clips and the "agree" clip used additively for interaction; restyled as a graphite tactical suit and fitted with the Blender-made backpack, visor and belt, which follow the bones. Jump, landing and interaction reach are procedural pose layers on top of the clips (there is no dedicated jump clip in the source rig). The character was not modelled in Blender; only the gear was.
+
+## Engine (src/engine)
+terrain (procedural heightfield, city plateau, wet asphalt + pavers + lane markings + puddles), materials (Blender material library, triplanar PBR, window shader, GLB instancing), weather (GPU rain, splashes, ripple rings on real ground height, roof drips, footstep splashes, lightning), environment (night sky + city glow, neon reflection probe, moonlight shadows, fog, harbour water), physics (capsule vs heightfield, boxes, circles, floors), character, effects (Effekseer WebGL), post (bloom, grade, grain, vignette, travel dip), audio (rain, thunder, traffic, neon hum, footsteps, UI). City life lives in `src/game/city.js`: Blender buildings and props, 12 pooled real point lights over ~110 light sources, light cones, wet-road reflection streaks, traffic that brakes for you, rotating ads, flickering lamp.
+
+## Tested on this laptop (real GPU, Chrome, D3D11) — tools/gpu-test
+`node tools/gpu-test/gpu_test.mjs http://127.0.0.1:8765/index.html shots` (with the local server running). Results 7 Dec 2026:
+| Size | GPU | Load | FPS start | FPS city | NeuroQueue card | Repos | Profile + links |
+|---|---|---|---|---|---|---|---|
+| 1920×1080 | RTX 5060 Laptop | 11.8 s (cold) | 61 | 47 | opened | 26 | yes |
+| 1366×768 | RTX 5060 Laptop | 3.4 s | 61 | 52 | opened | 26 | yes |
+| 390×844 (touch) | RTX 5060 Laptop | 6.0 s | 61 | 56 | opened | 26 | yes |
+| 430×932 (touch) | RTX 5060 Laptop | 3.2 s | 61 | 53 | opened | 26 | yes |
+On the integrated Radeon 780M (Chrome's default GPU on this laptop) 1080p ran at 27–34 fps and auto-lowered resolution. Real phone performance still needs a check on an actual phone. Screenshots are in `tools/gpu-test/shots/`.
+Chrome uses the integrated GPU by default on hybrid laptops: Windows Settings → System → Display → Graphics → Chrome → High performance.
+
+## Known limits
+- Rain also falls inside open pavilions (no per-roof occlusion yet).
+- Instanced buildings are culled per type, not per building.
+- Effekseer markers draw over the scene (no depth), so they are shown only within ~9 m of the player.
+
+## Earlier versions
+`_backup_daylight/` (daylight valley) and `_old_neon/` (first neon street) are kept untouched.
+
+## Put it live with Embarko
+See the deployment section in the chat / below once deployed.
+
+## Verification log — 2026-12-07 (v10, live)
+
+Live: https://abhiram.embarko.app (Embarko app id `cmxdkqmor0clj5ofsoxnl9avd`, deployment `cmxdlp1qx0d7x5ofswwdtb2mf`).
+
+Real Chrome on RTX 5060 Laptop (D3D11), production URL, laptop **on battery** during this run:
+
+| Size | fps at start | fps in city | Card | Repos | Profile | Links |
+|---|---|---|---|---|---|---|
+| 1920×1080 | 61 | 37 | NeuroQueue | 26 | yes | 4 |
+| 1366×768 | 61 | 40 | NeuroQueue | 26 | yes | 4 |
+| 390×844 | 61 | 38 | NeuroQueue | 26 | yes | 4 |
+| 430×932 | 61 | 40 | NeuroQueue | 26 | yes | 4 |
+
+Earlier runs plugged in measured 47–56 fps in the city; local and live builds measured the same on battery (39 vs 38).
+
+`tools/gpu-test/all_locations.mjs`: all 13 level buttons (P1 + 12 projects) opened the matching card. Every project, GitHub and social link returned HTTP 200, except LinkedIn, which returns 429 to automated requests. The only 404 is the optional `assets/audio/theme.mp3`.
+
+v8–v10 fixes: lamp light cones replaced by camera-facing shafts (the old open cylinders produced NaN edge samples under MSAA, which showed as white rings). NaN guard hardened. Smaller, distance-faded rain splashes. Monument letters back-to-back with a steel slab, so the name no longer reads mirrored.
+
+## v11 — 2026-12-08 (live, deployment `cmxe4ow3h0orm5ofsjq3mej5n`)
+
+Profiled with `tools/gpu-test/profile.mjs`: in the city, CPU was 3.5 ms/frame, but the scene sent 3.9 M triangles per frame. 1.4 M of those were the shadow pass. So the bottleneck was geometry, not pixels.
+
+- Forest canopy at Icosahedron detail 2 instead of 3. Forest and rocks don't cast shadows: they sit outside the city, beyond the moon's 52 m shadow box, but their instanced bounds put them in every shadow pass.
+- Grass mesh hidden while every blade around the player would be inside the grass-free city.
+- Result: 1.43 M triangles per frame (0.18 M in the shadow pass). City fps on RTX 5060, plugged in, local: 59 / 61 / 60 / 60 at 1920×1080 / 1366×768 / 390×844 / 430×932, up from 47–56.
+- Auto quality is now continuous: every 3 s it drops a step below 50 fps and climbs back after two windows above 58. Steps: resolution 85% → shadows every 2nd frame → 70% → 60% with shadows every 3rd frame. It never needed to step down in these runs. `?noadapt` turns it off for profiling.
+- Rain streaks, crown splashes, ripples and footstep splashes are masked under the 13 pavilion roofs (oriented rectangles passed to the rain shaders).
+- Live sweep (`all_locations.mjs`): 13/13 cards open. All links are 200, except LinkedIn (999, bot block) and one CipherPulse timeout during a Render cold start; it answered 200 in 0.7 s right after.

@@ -1,0 +1,17 @@
+{
+  "name": "abhiram-exe",
+  "version": "1.12.0",
+  "description": "ABHIRAM.EXE — a 3D multiplayer portfolio city (Three.js client + Node WebSocket server).",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node server/selftest.js"
+  },
+  "dependencies": {
+    "pg": "8.13.1",
+    "ws": "8.18.0"
+  }
+}

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>ABHIRAM.EXE — a world you can explore</title>
+<meta name="claude:search" content="A third-person 3D cyberpunk city game portfolio in the browser. Walk an animated character through a rainy neon city at night with wet reflective streets, traffic and tech buildings, each showcasing a software project, with a GitHub explorer, map and missions. Like an open-world cyberpunk game." />
+<meta name="description" content="Siva Abhiram Veera's portfolio as a 3D game: explore a rainy neon city where every building is a project." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%2305070d%22/%3E%3Ctext x=%2232%22 y=%2244%22 font-size=%2234%22 text-anchor=%22middle%22 fill=%22%2327e1ff%22 font-family=%22Arial%22 font-weight=%22bold%22%3EA%3C/text%3E%3C/svg%3E" />
+<meta name="theme-color" content="#05070d" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="assets/effekseer/effekseer.js"></script>
+</head>
+<body>
+<div id="gpu-lost" hidden style="position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#05070c;color:#e6f6ff;font:600 18px Inter,Arial,sans-serif;text-align:center;padding:24px">Graphics were reset by the browser. Reloading the city…</div>
+<canvas id="c"></canvas>
+
+<div id="loading">
+  <div class="load-logo">ABHIRAM<span>.EXE</span></div>
+  <div class="load-sub">NEON DISTRICT</div>
+  <div class="load-row"><div class="load-track"><div id="load-bar"></div></div><span id="load-txt">Starting engine</span></div>
+</div>
+
+<div id="title" class="hidden">
+  <div class="t-kicker">Neon District · Siva Abhiram Veera · Cybersecurity · Cloud · AI</div>
+  <h1>ABHIRAM<span>.EXE</span></h1>
+  <p class="t-sub">Not just a portfolio. A world you can explore.</p>
+  <div id="lobby">
+    <div class="lb-col">
+      <div class="lb-label">Choose your explorer</div>
+      <div id="char-pick" role="radiogroup" aria-label="Character"></div>
+    </div>
+    <div class="lb-col">
+      <div class="lb-label">Play with others</div>
+      <div id="mp-box">
+        <p id="mp-note">Checking the multiplayer server…</p>
+        <form id="auth-form" hidden autocomplete="on">
+          <div class="seg" id="auth-tabs"><button type="button" data-k="login" class="on">Sign in</button><button type="button" data-k="register">Create account</button></div>
+          <label>Explorer name <input id="auth-name" name="username" autocomplete="username" minlength="3" maxlength="16" pattern="[A-Za-z0-9_\-]{3,16}" required /></label>
+          <label>Password <input id="auth-pass" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="72" required /></label>
+          <p id="auth-err" role="alert"></p>
+          <button type="submit" class="btn-start" id="auth-go">Sign in &amp; play online</button>
+        </form>
+        <div id="mp-session" hidden><p>Signed in as <b id="mp-name"></b></p><button type="button" class="btn-start" id="mp-continue">Play online</button><button type="button" class="lnk" id="mp-out">Sign out</button></div>
+      </div>
+      <button id="start" class="btn-ghost">Explore solo (offline)</button>
+    </div>
+  </div>
+  <div class="t-hint"><span class="desk">WASD move · Shift run · Space jump · E interact · Tab repos · M map · Esc pause</span><span class="mob">Left stick to move · drag to look · tap ENTER near a pavilion</span></div>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="brand">ABHIRAM<span>.EXE</span></div>
+    <div id="levelbar"></div>
+    <div class="hud-btns">
+      <button id="btn-world">World</button>
+      <button id="btn-chat">Chat <span id="chat-badge" hidden></span></button>
+      <button id="btn-tour">Tour</button>
+      <button id="btn-map">Map</button>
+      <button id="btn-gh">Repos</button>
+      <button id="btn-inv">Profile</button>
+      <button id="btn-sound">Sound on</button>
+      <button id="btn-pause" aria-label="Pause">❚❚</button>
+    </div>
+  </div>
+  <div class="hud-bl"><div id="loc"></div><div class="keys desk">WASD move · Shift run · Space jump · E interact</div></div>
+  <div class="hud-br"><div id="obj"></div><div id="progress"></div></div>
+  <div id="online" hidden></div>
+  <div id="prompt" class="hidden"></div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<aside id="card" class="hidden">
+  <button class="x" id="card-x" aria-label="Close">✕</button>
+  <div class="c-level" id="c-level"></div>
+  <h2 id="c-name"></h2>
+  <div class="c-tag" id="c-tag"></div>
+  <p id="c-desc"></p>
+  <div class="chips" id="c-tech"></div>
+  <div class="c-extra" id="c-extra"></div>
+  <div class="c-actions" id="c-actions"></div>
+</aside>
+
+<aside id="inv" class="hidden">
+  <button class="x" id="inv-x" aria-label="Close">✕</button>
+  <div class="c-level">Profile</div>
+  <h2 id="p-name"></h2>
+  <div class="c-tag" id="p-title"></div>
+  <ul id="p-stats"></ul>
+  <div class="c-level" style="margin-top:16px">Skills</div>
+  <div class="chips" id="p-power"></div>
+  <div class="c-actions" id="p-links"></div>
+</aside>
+
+<section id="gh" class="panel hidden">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div class="c-level">GitHub · ABHIRAM5744</div>
+  <h2>Repository explorer</h2>
+  <div class="gh-src" id="gh-src">Connecting to GitHub…</div>
+  <input id="gh-q" type="search" placeholder="Search name, language, topic…" autocomplete="off" />
+  <div class="gh-cats" id="gh-cats"></div>
+  <div class="gh-count" id="gh-count"></div>
+  <div id="gh-list"></div>
+</section>
+
+<section id="zones" class="panel hidden">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div class="c-level">World</div>
+  <h2>Pick a playground</h2>
+  <div id="zone-list"></div>
+  <div class="c-level" style="margin-top:18px">Time of day</div>
+  <div id="time-seg" class="seg"><button data-t="day">Sunny day</button><button data-t="dusk">Neon dusk</button><button data-t="night">Quiet night</button><button data-t="storm">Rain storm</button></div>
+  <div class="c-level" style="margin-top:18px">Explorer</div>
+  <div id="char-seg" class="seg"></div>
+  <p class="credits" id="credits"></p>
+</section>
+
+<aside id="chat" class="hidden" aria-label="Chat">
+  <div class="chat-head"><b>City chat</b><span id="chat-status">offline</span><button class="x" id="chat-x" aria-label="Close chat">✕</button></div>
+  <div id="chat-log" role="log" aria-live="polite"></div>
+  <form id="chat-form" autocomplete="off"><input id="chat-in" maxlength="240" placeholder="Say something… (Enter)" aria-label="Chat message" /><button type="submit">Send</button></form>
+</aside>
+
+<section id="map" class="panel hidden">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div class="c-level">World map</div>
+  <h2>Tap a marker to travel</h2>
+  <canvas id="map-c"></canvas>
+</section>
+
+<section id="pause" class="panel hidden">
+  <div class="c-level">Paused</div>
+  <h2>ABHIRAM.EXE</h2>
+  <nav class="menu">
+    <button data-go="resume">Resume</button>
+    <button data-go="map">Map</button>
+    <button data-go="gh">GitHub explorer</button>
+    <button data-go="settings">Settings</button>
+  </nav>
+  <p class="controls">WASD move · Shift run · Space jump · E interact · Tab repos · M map · drag / wheel camera</p>
+</section>
+
+<section id="settings" class="panel hidden">
+  <button class="x" data-close aria-label="Close">✕</button>
+  <div class="c-level">Settings</div>
+  <h2>Graphics &amp; sound</h2>
+  <form id="settings-form">
+    <label>Graphics quality <select name="quality"><option value="auto">Auto</option><option value="low">Low (phones)</option><option value="medium">Medium (laptops)</option><option value="ultra">Ultra (desktops)</option></select></label>
+    <label>Atmosphere <select name="time"><option value="storm">Midnight storm</option><option value="night">Quiet night</option><option value="dusk">Neon dusk</option><option value="day">Sunny day</option></select></label>
+    <label>Rain <select name="rain"><option value="auto">Follow atmosphere</option><option value="1">Heavy</option><option value="0.45">Light</option><option value="0">Off</option></select></label>
+    <label>Volume <input type="range" name="volume" min="0" max="1" step="0.05" /></label>
+    <label>Camera sensitivity <input type="range" name="sens" min="0.3" max="2.5" step="0.1" /></label>
+    <label>Glow (bloom) <input type="range" name="bloom" min="0" max="1" step="0.02" /></label>
+    <label class="chk"><input type="checkbox" name="grain" /> Film grain</label>
+    <button type="button" id="set-reset">Reset to defaults</button>
+  </form>
+</section>
+
+<div id="stick" class="hidden"><div id="knob"></div></div>
+<div id="mob-btns" class="hidden"><button id="btn-jump">Jump</button><button id="btn-run">Run</button></div>
+<button id="btn-act" class="hidden">Enter</button>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# Render Blueprint: one free Node web service (game + API + WebSocket) and one free Postgres database.
+# Note: Render deletes free Postgres databases 30 days after creation (+14-day grace) unless upgraded.
+services:
+  - type: web
+    name: abhiram-exe
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: abhiram-exe-db
+          property: connectionString
+databases:
+  - name: abhiram-exe-db
+    plan: free
+    databaseName: abhiram_exe
+    user: abhiram_exe
